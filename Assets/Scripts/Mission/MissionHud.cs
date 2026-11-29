@@ -178,7 +178,7 @@ public class MissionHud : MonoBehaviour
     /// <summary>Gdy pociąg się oddala: górna krawędź ekranu rumieni się na czerwono; za granicą porażki pulsuje.</summary>
     void DrawEdgeWarning(float u)
     {
-        if (mission.CurrentPhase != MissionManager.Phase.Running || mission.LosingDisabled) return;
+        if (mission.CurrentPhase != MissionManager.Phase.Running || mission.LosingDisabled || !mission.LoseOnTooFar) return;
         float d = mission.TrainDistance;
         if (d < mission.WarnDistance) return;
         bool critical = d >= mission.LoseDistance;

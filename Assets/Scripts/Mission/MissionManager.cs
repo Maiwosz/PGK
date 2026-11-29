@@ -25,6 +25,8 @@ public class MissionManager : MonoBehaviour
     [SerializeField] TrackPath path;
 
     [Header("Porażka – odległość od pociągu")]
+    [Tooltip("Czy gracz przegrywa po oddaleniu się od pociągu (domyślnie wyłączone).")]
+    [SerializeField] bool loseOnTooFar = false;
     [Tooltip("Od tej odległości (m) od najbliższego wagonu pojawia się ostrzeżenie.")]
     [SerializeField] float warnDistance = 55f;
     [Tooltip("Powyżej tej odległości (m) zaczyna się odliczanie do porażki.")]
@@ -44,6 +46,7 @@ public class MissionManager : MonoBehaviour
     [Tooltip("Wyłącza przegranie misji (zbyt duży dystans do pociągu, przejechanie przez most) – do testowania. Przełącznik: F9 (tylko w edytorze i buildach deweloperskich).")]
     [SerializeField] bool disableLosing;
     public bool LosingDisabled => disableLosing;
+    public bool LoseOnTooFar => loseOnTooFar;
     public TrainController Train => train;
 
     public Phase CurrentPhase { get; private set; } = Phase.Running;
@@ -206,9 +209,13 @@ public class MissionManager : MonoBehaviour
 
         if (disableLosing) { farTimer = 0f; return; }
 
-        if (TrainDistance > loseDistance) farTimer += dt;
-        else farTimer = Mathf.Max(0f, farTimer - dt * 2f);
-        if (farTimer >= loseGrace) { Lose(LossReason.TooFar); return; }
+        if (loseOnTooFar)
+        {
+            if (TrainDistance > loseDistance) farTimer += dt;
+            else farTimer = Mathf.Max(0f, farTimer - dt * 2f);
+            if (farTimer >= loseGrace) { Lose(LossReason.TooFar); return; }
+        }
+        else farTimer = 0f;
 
         if (train.FrontDistance >= BridgeEndDistance) Lose(LossReason.Bridge);
     }

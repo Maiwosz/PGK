@@ -4460,15 +4460,15 @@ MonoBehaviour:
   maxLateralAccel: 7
   maxLean: 35
   leanSharpness: 6
-  crashSpeedLoss: 3.5
+  crashSpeedLoss: 5.5
   slipLimit: 9
   slipTime: 0.45
   slipRecoverTime: 0.3
   minSlipSpeed: 2
   slideDeceleration: 4
   fallStaminaLoss: 0.15
-  minDownTime: 0.8
-  standUpTime: 1.2
+  minDownTime: 0.4
+  standUpTime: 0.65
   fallRoll: 75
   fallDuration: 0.55
   frontStandPitch: 42
@@ -4510,13 +4510,13 @@ MonoBehaviour:
   startOptimumSpeed: 3
   wheelRadius: 0.34
   totalMass: 85
-  peakTorque: 60
+  peakTorque: 85
   maxCrankOmega: 18
   drivetrainEfficiency: 0.97
   minEffectiveSpeed: 1.5
   minStrokeTime: 0.07
   maxStrokeTime: 1.6
-  sweetPowerFraction: 0.95
+  sweetPowerFraction: 0.88
   staminaRegen: 0.05
   regenStreak: 3
   staminaCoastRegen: 0.03

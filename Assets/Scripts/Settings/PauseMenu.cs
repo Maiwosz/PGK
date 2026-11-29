@@ -63,8 +63,9 @@ public class PauseMenu : MonoBehaviour
     float X0 => (virt.x - PanelW) * 0.5f;
     Rect SliderRect(int i) => new Rect(X0 + 300f, 215f + i * 70f, 340f, 36f);
     Rect ModeRect(int i) => new Rect(X0 + 40f + i * 320f, 650f, 300f, 62f);
+    const int KeyCount = 8;
     Rect KeyRect(int i) => new Rect(X0 + 1090f, 205f + i * 62f, 330f, 50f);
-    Rect ResetKeysRect => new Rect(X0 + 1090f, 205f + 7 * 62f + 15f, 330f, 50f);
+    Rect ResetKeysRect => new Rect(X0 + 1090f, 205f + KeyCount * 62f + 15f, 330f, 50f);
     Rect ResumeRect => new Rect(virt.x * 0.5f - 410f, 900f, 400f, 70f);
     Rect HelpRect => new Rect(virt.x * 0.5f + 10f, 900f, 400f, 70f);
 
@@ -104,7 +105,7 @@ public class PauseMenu : MonoBehaviour
                 if (Grow(SliderRect(i), 14f).Contains(p)) { dragSlider = i; break; }
             for (int i = 0; i < 2; i++)
                 if (ModeRect(i).Contains(p)) SetMode(i);
-            for (int i = 0; i < 7; i++)
+            for (int i = 0; i < KeyCount; i++)
                 if (KeyRect(i).Contains(p)) listening = i;
             if (ResetKeysRect.Contains(p)) GameSettings.ResetKeys();
             if (ResumeRect.Contains(p)) { Close(); return; }
@@ -215,7 +216,7 @@ public class PauseMenu : MonoBehaviour
 
         // klawisze
         Text(new Rect(x0 + 1090f, 160f, 400f, 40f), "KLAWISZE", 32, Gold, TextAnchor.MiddleLeft, FontStyle.Bold);
-        for (int i = 0; i < 7; i++)
+        for (int i = 0; i < KeyCount; i++)
         {
             var a = (GameAction)i;
             var r = KeyRect(i);
@@ -223,8 +224,8 @@ public class PauseMenu : MonoBehaviour
             Button(r, listening == i ? "naciśnij klawisz…" : GameSettings.KeyName(a), listening == i, true);
         }
         Button(ResetKeysRect, "Przywróć domyślne", false, false);
-        Text(new Rect(x0 + 760f, 205f + 7 * 62f + 15f, 320f, 50f), listening >= 0 ? "Esc – anuluj" : "Kliknij klawisz, by go zmienić", 20, Dim, TextAnchor.MiddleRight, FontStyle.Normal);
-        Text(new Rect(x0 + 760f, 205f + 8 * 62f + 20f, 660f, 40f), "Stałe: Esc – menu, F1 – pomoc, myszka – kierownica i broń.", 20, Dim, TextAnchor.MiddleRight, FontStyle.Normal);
+        Text(new Rect(x0 + 760f, 205f + KeyCount * 62f + 15f, 320f, 50f), listening >= 0 ? "Esc – anuluj" : "Kliknij klawisz, by go zmienić", 20, Dim, TextAnchor.MiddleRight, FontStyle.Normal);
+        Text(new Rect(x0 + 760f, 205f + (KeyCount + 1) * 62f + 20f, 660f, 40f), "Stałe: Esc – menu, F1 – pomoc, myszka – kierownica i broń.", 20, Dim, TextAnchor.MiddleRight, FontStyle.Normal);
 
         Button(ResumeRect, "Wznów  (Esc)", true, false);
         Button(HelpRect, "Pomoc  (F1)", false, false);

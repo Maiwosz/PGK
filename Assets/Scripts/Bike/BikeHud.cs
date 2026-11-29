@@ -46,6 +46,11 @@ public class BikeHud : MonoBehaviour
             Label(new Rect(u * 2.3f, y, 600f, u * 1.2f), "HAMULEC", u * 0.85f, new Color(1f, 0.4f, 0.4f), TextAnchor.MiddleLeft, FontStyle.Bold);
             y += u * 1.3f;
         }
+        if (bike.Sliding)
+        {
+            Label(new Rect(u * 2.3f, y, 600f, u * 1.2f), "ŚLIZG", u * 0.85f, Gold, TextAnchor.MiddleLeft, FontStyle.Bold);
+            y += u * 1.3f;
+        }
 
         DrawGrip(u, y);
     }
@@ -81,7 +86,7 @@ public class BikeHud : MonoBehaviour
         Label(new Rect(cx - 400f, cy, 800f, u * 1.2f), bike.FallText, u * 0.9f, Color.white, TextAnchor.MiddleCenter);
 
         bool ready = bike.CanStandUp;
-        string prompt = ready ? "Przytrzymaj SPACJĘ, aby wstać"
+        string prompt = ready ? $"Przytrzymaj {GameSettings.KeyName(GameAction.Jump).ToUpper()}, aby wstać"
                               : bike.Speed > 0.5f ? "Ślizgasz się…" : "Leżysz…";
         Label(new Rect(cx - 400f, cy + u * 1.5f, 800f, u * 1.2f), prompt, u * 1.0f,
             ready ? Gold : Dim, TextAnchor.MiddleCenter, FontStyle.Bold);

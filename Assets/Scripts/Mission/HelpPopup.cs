@@ -108,7 +108,8 @@ public class HelpPopup : MonoBehaviour
         {
             { GameSettings.KeyName(GameAction.PedalLeft) + " / " + GameSettings.KeyName(GameAction.PedalRight), pm != null ? pm.ControlsHelp : "pedałuj (naprzemiennie)" },
             { GameSettings.KeyName(GameAction.GearHeavier) + " / " + GameSettings.KeyName(GameAction.GearLighter), "bieg cięższy / lżejszy" },
-            { GameSettings.KeyName(GameAction.Brake), "hamulec (po upadku: przytrzymaj, aby wstać)" },
+            { GameSettings.KeyName(GameAction.Brake), "hamulec" },
+            { GameSettings.KeyName(GameAction.Jump), "skok (po upadku: przytrzymaj, aby wstać)" },
             { "LPM na uchwycie", "kierowanie – przytrzymaj i obracaj myszką" },
             { GameSettings.KeyName(GameAction.Reverse), "cofanie (na postoju)" },
             { "LPM na broni", "chwyć broń i celuj (kursor); PPM – strzał" },

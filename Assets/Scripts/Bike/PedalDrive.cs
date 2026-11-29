@@ -37,7 +37,7 @@ public class PedalDrive : MonoBehaviour
     [SerializeField] float wheelRadius = 0.34f;
     [SerializeField] float totalMass = 85f;
     [Tooltip("Maksymalny moment na korbie (Nm) przy kadencji bliskiej zeru.")]
-    [SerializeField] float peakTorque = 60f;
+    [SerializeField] float peakTorque = 85f;
     [Tooltip("Prędkość kątowa korby (rad/s), przy której moment spada do zera.")]
     [SerializeField] float maxCrankOmega = 18f;
     [SerializeField] float drivetrainEfficiency = 0.97f;
@@ -49,7 +49,7 @@ public class PedalDrive : MonoBehaviour
     [Header("Optimum biegu")]
     [Tooltip("Wydajność (ułamek szczytowej mocy przy danej kadencji), od której bieg uznajemy za optymalny (zielony na pasku biegów). " +
              "Bieg nie wpływa na zmęczenie, tylko na moc napędu.")]
-    [SerializeField, Range(0.5f, 0.99f)] float sweetPowerFraction = 0.95f;
+    [SerializeField, Range(0.5f, 0.99f)] float sweetPowerFraction = 0.88f;
 
     [Header("Wytrzymałość (stamina) – zależy tylko od jakości pedałowania")]
     [Tooltip("Regeneracja na sekundę podczas serii dobrych trafień.")]
