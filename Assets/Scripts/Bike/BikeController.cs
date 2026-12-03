@@ -653,7 +653,7 @@ public class BikeController : MonoBehaviour
         rb.useGravity = false;
         rb.MoveRotation(Quaternion.Euler(0f, yaw, 0f));
         rb.angularVelocity = Vector3.zero;
-        rb.linearVelocity = v;
+        rb.linearVelocity = ApplyTether(v, dt);   // lina haka działa też podczas jazdy po ścianie
         lastForward = dir;
 
         if (jumpBufferTimer > 0f && jumpCooldownTimer <= 0f)
@@ -816,6 +816,10 @@ public class BikeController : MonoBehaviour
 
         if (externalVelocity.HasValue && !fallen && !controlLocked)
         {
+            // Hak przejmuje rower także ze ściany: puszczamy ścianę (bez coyote), żeby po odczepieniu nie wrócić do WallRide.
+            if (onWall) { onWall = false; wallContactTimer = 0f; }
+            wallAhead = false;
+            magnetVel = Vector3.zero;
             MoveExternal(externalVelocity.Value);
             return;
         }
