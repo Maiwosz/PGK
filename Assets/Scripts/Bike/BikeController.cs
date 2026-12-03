@@ -215,8 +215,9 @@ public class BikeController : MonoBehaviour
     Vector3 startPosition;
 
     [Header("Zabezpieczenie przed wypadnięciem z mapy")]
-    [Tooltip("Spadek (m) poniżej ostatniego pewnego miejsca, po którym rower wraca na to miejsce.")]
-    [SerializeField] float fallOutDepth = 6f;
+    [Tooltip("Wysokość (m, świat), poniżej której rower uznajemy za wypadnięty z mapy i wraca na ostatnie pewne miejsce. " +
+             "Musi leżeć poniżej najniższego miejsca mapy (obecnie ok. -104 m), żeby nie przeszkadzać w parkourze.")]
+    [SerializeField] float fallOutY = -120f;
     [Header("Wjazd na niskie stopnie")]
     [Tooltip("Gdy podłoże pod którymś kołem jest wyżej od roweru o więcej niż tyle (m), rower zaczyna wjeżdżać na stopień.")]
     [SerializeField] float stepClimbMinGap = 0.012f;
@@ -419,8 +420,10 @@ public class BikeController : MonoBehaviour
         }
         else groundedTime = 0f;
 
-        if (hasSafe && rb.position.y < safePosition.y - fallOutDepth)
+        // Tylko bezwzględny próg pod mapą – długi lot czy zeskok z wysoka w parkourze niczego nie resetuje.
+        if (rb.position.y < fallOutY)
         {
+            if (!hasSafe) { ResetBike(); return; }
             rb.position = safePosition + Vector3.up * 0.1f;
             rb.rotation = Quaternion.Euler(0f, safeYaw, 0f);
             rb.linearVelocity = Vector3.zero;
@@ -428,6 +431,10 @@ public class BikeController : MonoBehaviour
             speed = 0f;
             lastForward = Quaternion.Euler(0f, yaw, 0f) * Vector3.forward;
             groundedTime = 0f;
+            onWall = false;
+            wallContactTimer = 0f;
+            airPush = Vector3.zero;
+            rb.useGravity = true;
             Logged?.Invoke("fall_out_recover");
         }
     }
@@ -646,7 +653,7 @@ public class BikeController : MonoBehaviour
         rb.useGravity = false;
         rb.MoveRotation(Quaternion.Euler(0f, yaw, 0f));
         rb.angularVelocity = Vector3.zero;
-        rb.linearVelocity = v;
+        rb.linearVelocity = ApplyTether(v, dt);   // lina haka działa też podczas jazdy po ścianie
         lastForward = dir;
 
         if (jumpBufferTimer > 0f && jumpCooldownTimer <= 0f)
@@ -809,6 +816,10 @@ public class BikeController : MonoBehaviour
 
         if (externalVelocity.HasValue && !fallen && !controlLocked)
         {
+            // Hak przejmuje rower także ze ściany: puszczamy ścianę (bez coyote), żeby po odczepieniu nie wrócić do WallRide.
+            if (onWall) { onWall = false; wallContactTimer = 0f; }
+            wallAhead = false;
+            magnetVel = Vector3.zero;
             MoveExternal(externalVelocity.Value);
             return;
         }
@@ -1281,7 +1292,6 @@ public class BikeController : MonoBehaviour
             if (RestartRequested != null) RestartRequested.Invoke();
             else ResetBike();
         }
-        if (transform.position.y < -10f) ResetBike();
 
         float spin = speed / wheelRadius * Mathf.Rad2Deg * dt;
         for (int i = 0; i < spinningWheels.Length; i++)
