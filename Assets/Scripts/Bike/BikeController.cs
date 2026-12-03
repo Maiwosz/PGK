@@ -44,6 +44,14 @@ public class BikeController : MonoBehaviour
     [Tooltip("Prędkość obrotu roweru w locie (stopnie/s) przy pełnym skręcie kierownicy.")]
     [SerializeField] float airYawSpeed = 110f;
 
+    [Header("NITRO (przytrzymaj klawisz)")]
+    [Tooltip("Klawisz aktywujący Nitro po przytrzymaniu (domyślnie E).")]
+    [SerializeField] Key nitroKey = Key.E;
+    [Tooltip("Dodatkowe przyspieszenie do przodu (m/s^2) podczas trzymania Nitro.")]
+    [SerializeField] float nitroAcceleration = 5.5f;
+    [Tooltip("Maksymalna prędkość (m/s) osiągana z aktywnym Nitro.")]
+    [SerializeField] float nitroMaxSpeed = 27f;
+
     [Header("Parkour (wall-bounce i lądowanie)")]
     [Tooltip("Maksymalna prędkość pionowa (m/s) przy odbiciu od ściany pod płytkim kątem.")]
     [SerializeField] float wallBounceUpSpeed = 5.2f;
@@ -162,7 +170,6 @@ public class BikeController : MonoBehaviour
     bool grounded;
     Vector3 startPosition;
 
-    // Awaryjny powrót: gdyby rower mimo wszystko wypadł poza kolizję mapy (dziura w siatce), wraca na ostatnie pewne miejsce.
     [Header("Zabezpieczenie przed wypadnięciem z mapy")]
     [Tooltip("Spadek (m) poniżej ostatniego pewnego miejsca, po którym rower wraca na to miejsce.")]
     [SerializeField] float fallOutDepth = 6f;
@@ -199,6 +206,8 @@ public class BikeController : MonoBehaviour
     bool hasSafe;
     float startYaw;
     bool reverseHeld;
+    bool nitroHeld;
+    bool nitroActive;
     bool controlLocked;
     float jumpBufferTimer;
     float jumpCooldownTimer;
@@ -239,61 +248,47 @@ public class BikeController : MonoBehaviour
     float slideSide = 1f;
     string fallText = "";
 
-    // kamera (dziecko leanPivot) – podczas upadku nie może wchodzić w przeszkody
     Transform cameraTf;
     Vector3 cameraBaseLocalPos;
     Vector3 cameraRestLocalToRoot;
     readonly RaycastHit[] camHits = new RaycastHit[8];
     readonly RaycastHit[] groundHits = new RaycastHit[16];
 
-    /// <summary>Prędkość do przodu (m/s) – przy cofaniu 0.</summary>
     public float Speed => Mathf.Max(0f, speed);
-    /// <summary>Prędkość ze znakiem (km/h) – ujemna przy cofaniu.</summary>
     public float SpeedKmh => speed * 3.6f;
     public bool Reversing => speed < -0.05f;
-    /// <summary>Prędkość kątowa skrętu (rad/s, + = w prawo).</summary>
     public float YawRate => yawRate;
     public float Lean => lean;
     public bool Braking { get; private set; }
+    public bool NitroActive => nitroActive;
+    public float NitroAmount => pedals != null ? pedals.Nitro : 0f;
     public bool Airborne => airborne;
     public int AirJumpsLeft => airJumpsLeft;
 
-    /// <summary>Gdy true, gracz nie steruje (koniec misji): rower hamuje i staje, wejście z klawiatury jest ignorowane.</summary>
     public bool ControlLocked
     {
         get => controlLocked;
         set
         {
             controlLocked = value;
-            if (value) { Braking = reverseHeld = false; jumpBufferTimer = 0f; }
+            if (value) { Braking = reverseHeld = nitroHeld = nitroActive = false; jumpBufferTimer = 0f; }
             if (pedals != null) pedals.enabled = !value && !fallen;
             if (steering != null) { if (value) steering.ResetSteering(); steering.enabled = !value && !fallen; }
         }
     }
-    /// <summary>Ile razy rowerzysta się przewrócił od startu.</summary>
     public int FallCount { get; private set; }
-
     public bool Fallen => fallen;
     public FallKind LastFallKind => fallKind;
-    /// <summary>Opis ostatniego upadku (do HUD).</summary>
     public string FallText => fallText;
-    /// <summary>Postęp wstawania 0..1.</summary>
     public float StandProgress => standProgress;
-    /// <summary>Można już zacząć wstawać (poleżało się dość długo i rower prawie stoi).</summary>
     public bool CanStandUp => fallen && downTimer >= minDownTime && Mathf.Abs(speed) < 0.5f;
-    /// <summary>Obciążenie przyczepności: 1 = granica poślizgu.</summary>
     public float GripLoad => gripLoad;
-    /// <summary>Jak blisko upadku jesteśmy (0..1): max z poślizgu i przewrócenia przez przedni hamulec.</summary>
     public float FallRisk => Mathf.Clamp01(slip);
     public bool Sliding => sliding;
     public string RiskLabel => sliding ? "ŚLIZG" : "POŚLIZG";
 
-    /// <summary>Zdarzenia roweru dla telemetrii ("fall Slip ...", "stand_up ...").</summary>
     public event System.Action<string> Logged;
-    /// <summary>Wciśnięto R. Jeśli ktoś nasłuchuje (np. MissionManager), on odpowiada za restart; inaczej rower resetuje się sam.</summary>
     public event System.Action RestartRequested;
-
-    /// <summary>Gracz zaczął pedałować od ostatniego resetu roweru (pierwszy skok pedału). Misja czeka na to, zanim ruszy.</summary>
     public bool HasPedaled { get; private set; }
 
     void OnPedalJudged(PedalDrive.Foot foot, PedalDrive.Judgement judgement, float error, float multiplier)
@@ -326,7 +321,6 @@ public class BikeController : MonoBehaviour
         }
     }
 
-    /// <summary>Zapamiętuje miejsce, w którym rower stabilnie stał na ziemi, i przywraca je po wypadnięciu poza mapę.</summary>
     void TrackSafePosition(float dt)
     {
         if (grounded && groundNormal.y > 0.7f)
@@ -349,7 +343,6 @@ public class BikeController : MonoBehaviour
         }
     }
 
-    /// <summary>Promień w dół, który pomija collidery samego roweru (inaczej tylne koło/rama dają fałszywe nachylenie).</summary>
     bool GroundRay(Vector3 origin, float maxDistance, out RaycastHit best)
     {
         int n = Physics.RaycastNonAlloc(origin, Vector3.down, groundHits, maxDistance, ~0, QueryTriggerInteraction.Ignore);
@@ -365,7 +358,6 @@ public class BikeController : MonoBehaviour
         return found;
     }
 
-    /// <summary>Wyznacza nachylenie podłoża pod rowerem: kierunek jazdy wzdłuż stoku i przyspieszenie od grawitacji.</summary>
     void SampleGround()
     {
         Vector3 flat = Quaternion.Euler(0f, yaw, 0f) * Vector3.forward;
@@ -382,11 +374,6 @@ public class BikeController : MonoBehaviour
                 t.Normalize();
                 Vector3 accelDir = t;
 
-                // Teren z siatki 2 m ma ostre „fasetki” (krótka górka = nagły próg 15–20°). Dwa dodatkowe promienie:
-                //  - przed rowerem: jeśli tam teren wznosi się szybciej niż pod środkiem, kierujemy prędkość już
-                //    wzdłuż tego wzniesienia, żeby przednie koło nie uderzało w próg i nie traciło prędkości,
-                //  - z tyłu: nachylenie dla grawitacji liczymy ze „średniej” między tyłem a przodem (ok. 2 m),
-                //    więc krótki próg nie hamuje roweru jak ściana.
                 bool hasFront = GroundRay(rb.position + flat * lookAhead + Vector3.up * 0.5f, 1.2f + lookAhead * 0.7f, out RaycastHit front);
                 bool hasRear = GroundRay(rb.position - flat * lookBehind + Vector3.up * 0.5f, 1.2f + lookBehind * 0.7f, out RaycastHit rear);
                 if (hasFront)
@@ -405,17 +392,13 @@ public class BikeController : MonoBehaviour
                     }
                 }
                 groundTangent = t;
-                float rawSlope = Vector3.Dot(Physics.gravity, accelDir);   // < 0 pod górę, > 0 z góry
+                float rawSlope = Vector3.Dot(Physics.gravity, accelDir);
                 slopeAccel = rawSlope * (rawSlope < 0f ? uphillInfluence : downhillInfluence);
             }
-            // Odniesienie wysokości: najwyższy z punktów pod środkiem i obiema osiami kół (jedno koło może stać na
-            // krawężniku, a rower nie przechyla się), żeby docisk nie wpychał koła w stopień.
             float refY = hit.point.y;
             if (GroundRay(rb.position + flat * wheelAxleFront + Vector3.up * 0.5f, 1.2f, out RaycastHit fw)) refY = Mathf.Max(refY, fw.point.y);
             if (GroundRay(rb.position - flat * wheelAxleRear + Vector3.up * 0.5f, 1.2f, out RaycastHit rw)) refY = Mathf.Max(refY, rw.point.y);
-            // Na stoku środek koła leży wyżej niż na płaskim (r/cos − r) – to nie jest zawis.
             groundGap = rb.position.y - refY - groundClearance - tireRadius * (1f / Mathf.Max(0.5f, hit.normal.y) - 1f);
-            // Wspinanie nie powinno unieść roweru wyżej niż podłoże widziane przed nim (najwyższa płaszczyzna stopnia).
             climbCeilingY = Mathf.Max(refY, frontGroundY) + groundClearance + climbCeilingMargin;
             groundNormal = hit.normal;
             grounded = true;
@@ -472,15 +455,9 @@ public class BikeController : MonoBehaviour
         SampleGround();
         TrackSafePosition(dt);
 
-        // Kolizje: jeśli fizyka wyhamowała ruch wzdłuż kierunku jazdy, przejmujemy tę prędkość.
         Vector3 vel = rb.linearVelocity;
         float actual = Vector3.Dot(vel, lastForward);
 
-        // Wjazd na stopień/skos. Solver odchyla prędkość w górę wzdłuż skosu (jednorazowa strata ~cos(kąta)); gdybyśmy co
-        // krok z powrotem ustawiali ruch poziomo i obcinali prędkość do składowej "do przodu", strata kumulowałaby się
-        // i rower stawałby przed krawężnikiem. Dlatego, gdy prędkość jest odchylona w górę bardziej niż wynika ze stoku,
-        // jedziemy dalej wzdłuż skosu. Warunek groundGap < próg kończy wspinanie, gdy rower dojedzie do poziomu podłoża
-        // pod osiami kół (inaczej utrzymywałby kierunek "w górę" i unosił się coraz wyżej).
         climbing = false;
         if (grounded && !fallen && jumpAirTimer <= 0f && speed > 0.5f && rb.position.y < climbCeilingY - 0.005f)
         {
@@ -494,7 +471,6 @@ public class BikeController : MonoBehaviour
                 float sinPitch = 0f;
                 if (deflected) { actual = mag; sinPitch = vel.y / mag; }
                 if (geometric) sinPitch = Mathf.Max(sinPitch, -groundGap * stepClimbGain);
-                // przy zbliżaniu się do poziomu stopnia pochylenie maleje, żeby nie "wystrzelić" ponad krawędź
                 float room = Mathf.Max(0.01f, climbCeilingY - rb.position.y);
                 sinPitch = Mathf.Min(sinPitch, room * stepClimbGain);
                 climbPitchSin = Mathf.Clamp(sinPitch, 0.05f, 0.8f);
@@ -504,19 +480,18 @@ public class BikeController : MonoBehaviour
 
         float before = speed;
         bool wallGrace = airborne && (wallContactTimer > 0f || wallBounceCooldownTimer > 0f);
-        if (!wallGrace)
+        if (!wallGrace && !nitroActive)
         {
             if (speed >= 0f) speed = Mathf.Min(speed, Mathf.Max(0f, actual) + 0.01f);
             else speed = Mathf.Max(speed, Mathf.Min(0f, actual) - 0.01f);
         }
 
-        // Uderzenie z dużą utratą prędkości = upadek (w locie przy kontakcie ze ścianą dajemy szansę na wall-bounce).
         if (!fallen && !wallGrace && before - speed > crashSpeedLoss)
             Fall(FallKind.Collision, 1f, $"uderzenie, utrata {(before - speed) * 3.6f:0} km/h", before);
 
         if (controlLocked && !fallen)
         {
-            // Koniec misji: rower sam wyhamowuje, bez napędu i skrętu.
+            nitroActive = false;
             speed = Mathf.MoveTowards(speed, 0f, lockedBrakeDeceleration * dt);
             yawRate = 0f;
             gripLoad = 0f;
@@ -526,7 +501,7 @@ public class BikeController : MonoBehaviour
 
         if (fallen)
         {
-            // Leżący rower ślizga się po podłożu aż do zatrzymania; bez napędu i skrętu.
+            nitroActive = false;
             speed = Mathf.MoveTowards(speed, 0f, slideDeceleration * dt);
             yawRate = 0f;
             gripLoad = 0f;
@@ -537,15 +512,25 @@ public class BikeController : MonoBehaviour
         float drive = pedals != null ? pedals.GetDriveAcceleration(Mathf.Max(0f, speed)) : 0f;
         float brake = Braking ? brakeDeceleration : 0f;
 
-        if (reverseHeld && speed <= reverseEngageSpeed && drive <= 0.01f)
+        // NITRO: działa tylko przy trzymaniu klawisza i dopóki pasek Nitro > 0
+        nitroActive = false;
+        float nitroAccel = 0f;
+        if (nitroHeld && !Braking && speed >= 0f && pedals != null && pedals.HasNitro)
         {
-            // Cofanie (S): tylko z postoju – pedałowanie i przejazd do przodu mają pierwszeństwo.
+            float usedDt = pedals.ConsumeNitroForTime(dt);
+            if (usedDt > 0f)
+            {
+                nitroActive = true;
+                nitroAccel = nitroAcceleration * (usedDt / dt);
+            }
+        }
+
+        if (reverseHeld && speed <= reverseEngageSpeed && drive <= 0.01f && !nitroActive)
+        {
             speed = Mathf.Max(speed - reverseAcceleration * dt, -maxReverseSpeed);
         }
-        else if (speed < 0f)
+        else if (speed < 0f && !nitroActive)
         {
-            // Toczenie się do tyłu (po puszczeniu S albo zjazd tyłem ze stoku): tarcie / hamulec / pedałowanie
-            // wyhamowują ruch, a stok pod górę nadal ciągnie rower w tył.
             float pull = Mathf.Max(0f, -(drive + slopeAccel));
             float resist = brake + Mathf.Max(rollingResistance, reverseDrag - pull);
             speed = Mathf.Min(0f, speed + (drive + slopeAccel + resist) * dt);
@@ -554,18 +539,16 @@ public class BikeController : MonoBehaviour
         else
         {
             float decel = rollingResistance + airDrag * speed * speed + brake + (sliding ? slideDrag : 0f);
-            float next = speed + (drive - decel + slopeAccel) * dt;
+            float next = speed + (drive + nitroAccel - decel + slopeAccel) * dt;
+            float cap = nitroActive ? Mathf.Max(maxSpeed, nitroMaxSpeed) : maxSpeed;
 
-            // Pod górę: gdy napęd nie wystarcza, a stok ciągnie mocniej niż trzyma rowerzysta (nogi, hamulec),
-            // rower zatrzymuje się i zaczyna zjeżdżać tyłem.
-            float pull = Mathf.Max(0f, -(drive + slopeAccel));
+            float pull = Mathf.Max(0f, -(drive + nitroAccel + slopeAccel));
             if (next < 0f && pull > rollingResistance + brake + standstillHold)
                 speed = Mathf.Max(next, -maxRollBackSpeed);
             else
-                speed = Mathf.Clamp(next, 0f, maxSpeed);
+                speed = Mathf.Clamp(next, 0f, cap);
         }
 
-        // Model rowerowy na ziemi, a w locie płynny air control kierownicą.
         bool onGroundNow = grounded && !hovering && jumpAirTimer <= 0f;
         if (onGroundNow)
         {
@@ -623,7 +606,6 @@ public class BikeController : MonoBehaviour
 
         if (jumpBufferTimer > 0f && airborne && wallJumpReady && wallContactTimer > 0f && wallBounceCooldownTimer <= 0f)
         {
-            // Wall-jump: bez obracania yaw i bez odpychania od ściany – tylko wybicie w górę i zachowanie pędu wzdłuż ściany.
             float quality = 1f - Mathf.Clamp01(wallApproachAngle / Mathf.Max(1f, wallBounceMaxAngle));
             float speedFactor = Mathf.Lerp(0.75f, 1.05f, quality);
             speed = Mathf.Clamp(Mathf.Max(speed, preWallSpeed * speedFactor) + wallBounceSpeedBoost * quality, 0f, maxSpeed);
@@ -668,7 +650,6 @@ public class BikeController : MonoBehaviour
         Move(dt);
     }
 
-    /// <summary>Poślizg / drift (zakręt + hamowanie dzielą przyczepność; zamiast upadku rower wchodzi w ślizg, z którego można wyjść).</summary>
     void UpdateFallRisk(float dt, float rawRate, float brake)
     {
         if (speed > minSlipSpeed)
@@ -716,11 +697,6 @@ public class BikeController : MonoBehaviour
         rb.MoveRotation(rotation);
         rb.angularVelocity = Vector3.zero;
 
-        // Na ziemi jedziemy wzdłuż stoku (prędkość ma składową pionową), w powietrzu zostaje fizyka.
-        // Grawitację fizyki wyłączamy na ziemi: wpływ nachylenia liczymy sami (slopeAccel), a bez tego
-        // grawitacja byłaby policzona dwa razy (pod górę rower tracił prędkość, a stojący zsuwał się po stoku).
-        // Zawis: po podskoku na krawędzi rower bywa wyżej niż podłoże, ale promień wciąż "widzi" ziemię (do 0,7 m) –
-        // wtedy spada normalną grawitacją, zamiast opadać z prędkością docisku (0,3 m/s).
         hovering = jumpAirTimer > 0f || (!climbing && groundGap > (hovering ? hoverExitHeight : hoverEnterHeight));
         bool onGround = grounded && !hovering;
         rb.useGravity = !onGround;
@@ -737,11 +713,10 @@ public class BikeController : MonoBehaviour
             v.y = pendingJumpVelY;
             pendingJumpVelY = 0f;
         }
-        else if (onGround && !climbing) v -= groundNormal * 0.3f;     // lekki docisk do podłoża, żeby nie odbijać się na nierównościach
+        else if (onGround && !climbing) v -= groundNormal * 0.3f;
         else if (!climbing)
         {
             v.y = rb.linearVelocity.y;
-            // Przy małej prędkości tłumimy wybicie po krawężniku, ale przy pędzie (rampLaunchSpeed) pozwalamy na naturalne wybicie z rampy.
             if (wasClimbing && speed < rampLaunchSpeed) v.y = Mathf.Min(v.y, 0.3f);
         }
         wasClimbing = climbing;
@@ -753,8 +728,6 @@ public class BikeController : MonoBehaviour
     {
         if (kind != FallKind.Slip)
         {
-            // Rower staje na przednim kole i przewraca się na stronę, w którą była skręcona kierownica / przechylony,
-            // a przy jeździe na wprost – na losową.
             float steer = steering != null ? steering.Angle : 0f;
             if (Mathf.Abs(steer) > 3f) side = steer;
             else if (Mathf.Abs(lean) > 3f) side = lean;
@@ -774,7 +747,7 @@ public class BikeController : MonoBehaviour
         gripLoad = 0f;
         sliding = false;
         Braking = false;
-        reverseHeld = false;
+        reverseHeld = nitroHeld = nitroActive = false;
         jumpBufferTimer = jumpCooldownTimer = jumpAirTimer = coyoteTimer = 0f;
         wallContactTimer = wallBounceCooldownTimer = 0f;
         wallJumpReady = true;
@@ -803,7 +776,6 @@ public class BikeController : MonoBehaviour
     {
         fallen = false;
         standProgress = 0f;
-        // lean zostaje: wygasa płynnie razem z wizualnym podnoszeniem się
         if (pedals != null) pedals.enabled = !controlLocked;
         if (steering != null) steering.enabled = !controlLocked;
         Logged?.Invoke($"stand_up lay={downTimer:0.0}s");
@@ -811,17 +783,17 @@ public class BikeController : MonoBehaviour
 
     void Update()
     {
-        if (Time.timeScale == 0f) return;     // pauza (np. okno pomocy)
+        if (Time.timeScale == 0f) return;
         float dt = Time.deltaTime;
         if (steering != null) steering.Speed = Mathf.Abs(speed);
         if (pedals != null) pedals.Speed = Mathf.Max(0f, speed);
 
         var kb = Keyboard.current;
         reverseHeld = !fallen && !controlLocked && GameSettings.IsPressed(kb, GameAction.Reverse);
+        nitroHeld = !fallen && !controlLocked && kb != null && kb[nitroKey].isPressed;
 
         if (fallen)
         {
-            // Wstawanie: przytrzymaj Spację (po minimalnym czasie leżenia i gdy rower prawie stoi).
             downTimer += dt;
             bool hold = !controlLocked && GameSettings.IsPressed(kb, GameAction.Jump) && CanStandUp;
             if (hold) standProgress += dt / standUpTime;
@@ -834,7 +806,6 @@ public class BikeController : MonoBehaviour
         }
         else
         {
-            // Hamulec (Lewy Alt), skok (Spacja) i zmiana biegu (Shift = cięższy, Ctrl = lżejszy; jeden klik = jeden bieg) – bez trzymania uchwytu.
             Braking = GameSettings.IsPressed(kb, GameAction.Brake);
             if (GameSettings.WasPressed(kb, GameAction.Jump)) jumpBufferTimer = 0.12f;
 
@@ -849,19 +820,15 @@ public class BikeController : MonoBehaviour
 
         if (GameSettings.WasPressed(kb, GameAction.Restart))
         {
-            // Ktoś (np. menedżer misji) może przejąć restart i zrestartować całą grę; bez subskrybenta – tylko rower.
             if (RestartRequested != null) RestartRequested.Invoke();
             else ResetBike();
         }
         if (transform.position.y < -10f) ResetBike();
 
-        // Obrót kół.
         float spin = speed / wheelRadius * Mathf.Rad2Deg * dt;
         for (int i = 0; i < spinningWheels.Length; i++)
             if (spinningWheels[i] != null) spinningWheels[i].Rotate(spin, 0f, 0f, Space.Self);
 
-        // Przechył wynikający z przyspieszenia dośrodkowego: tan(lean) = v * omega / g
-        // Podczas leżenia przechył jest "zamrożony" – przewracanie startuje płynnie od aktualnego przechyłu.
         if (!fallen)
         {
             float targetLean = Mathf.Atan(speed * yawRate / 9.81f) * Mathf.Rad2Deg;
@@ -870,11 +837,6 @@ public class BikeController : MonoBehaviour
             lean = Mathf.Lerp(lean, targetLean, 1f - Mathf.Exp(-leanSharpness * dt));
         }
 
-        // Wizualne przewrócenie.
-        //  • Poślizg: przechył płynnie dochodzi do leżenia na boku (przyspiesza jak swobodny spadek).
-        //  • Uderzenie / przewrócenie przez kierownicę: rower staje na przedniej oponie (tył unosi się, ruch zwalnia
-        //    przy szczycie), po czym przewraca się na bok (przyspiesza), a pochylenie do przodu częściowo wraca.
-        // Wstawanie unosi widok do połowy drogi, a po wstaniu wszystko płynnie wraca do pionu.
         if (fallen)
         {
             fallClock += dt;
@@ -909,7 +871,6 @@ public class BikeController : MonoBehaviour
         fallAmount = Mathf.Max(pitchAmt, rollAmt);
 
         float maxPitch = Mathf.Lerp(frontStandMinPitch, frontStandPitch, fallSeverity);
-        // Pochylenie roweru na stoku (łagodzone, żeby kamera nie "pływała"): pod górę patrzymy w górę.
         float slopeTarget = grounded && !fallen ? -Mathf.Asin(Mathf.Clamp(groundTangent.y, -1f, 1f)) * Mathf.Rad2Deg * 0.6f : 0f;
         slopePitch = Mathf.Lerp(slopePitch, slopeTarget, 1f - Mathf.Exp(-4f * dt));
         jumpPitch = Mathf.Lerp(jumpPitch, 0f, 1f - Mathf.Exp(-7f * dt));
@@ -922,15 +883,11 @@ public class BikeController : MonoBehaviour
         float pitch = (fallKind == FallKind.Slip ? 0f : maxPitch * pitchAmt) + slopePitch + (fallen ? 0f : jumpPitch);
         float tilt = Mathf.Lerp(lean, fallSide * fallRoll, rollAmt);
 
-        // Dodatni lean = w prawo = ujemny obrót wokół osi Z (układ lewoskrętny Unity).
-        // Kamera jest dzieckiem leanPivot, więc przechyla się razem z rowerem
-        // i kierownica stoi w tym samym miejscu na ekranie.
         if (leanPivot != null)
         {
             Quaternion q = Quaternion.Euler(pitch, 0f, -tilt);
             leanPivot.localRotation = q;
 
-            // Przy staniu na przednim kole obrót odbywa się wokół przedniej opony (nie środka roweru).
             if (fallKind != FallKind.Slip && fallKind != FallKind.None && fallAmount > 0f)
             {
                 var pivotPoint = new Vector3(0f, 0f, frontContactZ);
@@ -944,8 +901,6 @@ public class BikeController : MonoBehaviour
     {
         if (cameraTf == null) return;
 
-        // Kamera wraca na swoje miejsce, a podczas upadku jest cofana przed przeszkodą
-        // (bez tego głowa przenika przez ścianę, gdy rower przechyla się do przodu).
         cameraTf.localPosition = cameraBaseLocalPos - Vector3.up * landDip;
         if (fallAmount < 0.01f) return;
 
@@ -971,7 +926,7 @@ public class BikeController : MonoBehaviour
     {
         HasPedaled = false;
         speed = 0f;
-        reverseHeld = false;
+        reverseHeld = nitroHeld = nitroActive = false;
         yaw = startYaw;
         yawRate = 0f;
         lean = 0f;

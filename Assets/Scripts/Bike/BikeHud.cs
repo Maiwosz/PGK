@@ -1,7 +1,7 @@
 using UnityEngine;
 
 /// <summary>
-/// HUD (IMGUI): prędkość, kierownica, hamulec i teksty pomocy. Wskaźniki rytmu, biegów i zmęczenia
+/// HUD (IMGUI): prędkość, kierownica, hamulec, pasek NITRO i teksty pomocy. Wskaźniki rytmu, biegów i zmęczenia
 /// są na krawędziach ekranu, w wizji peryferyjnej – patrz RhythmHud.
 /// </summary>
 public class BikeHud : MonoBehaviour
@@ -13,6 +13,8 @@ public class BikeHud : MonoBehaviour
     static readonly Color Gold = new Color(1f, 0.85f, 0.2f);
     static readonly Color Green = new Color(0.35f, 0.85f, 0.4f);
     static readonly Color Dim = new Color(0.55f, 0.55f, 0.55f);
+    static readonly Color NitroColor = new Color(0.2f, 0.85f, 1f);
+    static readonly Color NitroBright = new Color(0.35f, 0.95f, 1f);
 
     GUIStyle text;
     TrainController train;
@@ -52,16 +54,17 @@ public class BikeHud : MonoBehaviour
             y += u * 1.3f;
         }
 
-        DrawGrip(u, y);
+        float gripBottom = DrawGrip(u, y);
+        DrawNitro(u, gripBottom + u * 0.35f);
     }
 
-    /// <summary>Pasek obciążenia przyczepności (zakręt + hamowanie); pojawia się, gdy robi się ślisko.</summary>
-    void DrawGrip(float u, float y)
+    /// <summary>Pasek obciążenia przyczepności (zakręt + hamowanie); zwraca dolną współrzędną Y paska (lub wejściowe y, gdy ukryty).</summary>
+    float DrawGrip(float u, float y)
     {
-        if (bike.Fallen) return;
+        if (bike.Fallen) return y;
         float load = bike.GripLoad;
         float risk = bike.FallRisk;
-        if (load < 0.6f && risk < 0.02f) return;
+        if (load < 0.6f && risk < 0.02f) return y;
 
         var r = new Rect(u * 2.3f, y + u * 0.15f, u * 9f, u * 0.7f);
         Fill(r, Panel);
@@ -73,6 +76,23 @@ public class BikeHud : MonoBehaviour
         string label = risk > 0.02f ? $"{bike.RiskLabel}! {risk * 100f:0}%" : "przyczepność";
         Label(new Rect(r.xMax + u * 0.5f, y, 600f, u * 1.0f), label, u * 0.8f,
             risk > 0.02f ? new Color(1f, 0.4f, 0.4f) : Dim, TextAnchor.MiddleLeft, risk > 0.02f ? FontStyle.Bold : FontStyle.Normal);
+        return r.yMax;
+    }
+
+    /// <summary>Pasek poziomu NITRO (0..100%) ładowanego jazdą i skokami.</summary>
+    void DrawNitro(float u, float y)
+    {
+        if (bike.Fallen || pedals == null) return;
+        float n = Mathf.Clamp01(pedals.Nitro);
+        var r = new Rect(u * 2.3f, y, u * 9f, u * 0.65f);
+        Fill(r, Panel);
+        Fill(new Rect(r.x, r.y, r.width * n, r.height), NitroColor);
+        Frame(r, 1f, Dim);
+
+        string txt = bike.NitroActive ? $"NITRO! {n * 100f:0}%" : $"NITRO {n * 100f:0}%";
+        Label(new Rect(r.xMax + u * 0.5f, y - u * 0.1f, 600f, u * 0.9f), txt, u * 0.78f,
+            bike.NitroActive ? NitroBright : Dim, TextAnchor.MiddleLeft,
+            bike.NitroActive ? FontStyle.Bold : FontStyle.Normal);
     }
 
     /// <summary>Ekran leżenia: opis upadku i pasek wstawania (przytrzymaj Spację).</summary>

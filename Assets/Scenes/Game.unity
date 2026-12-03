@@ -171,6 +171,7 @@ MonoBehaviour:
   turret: {fileID: 203959236}
   gun: {fileID: 0}
   path: {fileID: 0}
+  loseOnTooFar: 0
   warnDistance: 55
   loseDistance: 90
   loseGrace: 3
@@ -654,6 +655,30 @@ PrefabInstance:
       propertyPath: m_LocalEulerAnglesHint.z
       value: 0
       objectReference: {fileID: 0}
+    - target: {fileID: 3253827181401127509, guid: cc331125325a29f439c1c4e97b62aa42, type: 3}
+      propertyPath: dashKey
+      value: 37
+      objectReference: {fileID: 0}
+    - target: {fileID: 3253827181401127509, guid: cc331125325a29f439c1c4e97b62aa42, type: 3}
+      propertyPath: dashUpSpeed
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 3253827181401127509, guid: cc331125325a29f439c1c4e97b62aa42, type: 3}
+      propertyPath: dashCooldown
+      value: 30
+      objectReference: {fileID: 0}
+    - target: {fileID: 3253827181401127509, guid: cc331125325a29f439c1c4e97b62aa42, type: 3}
+      propertyPath: dashMaxSpeed
+      value: 15
+      objectReference: {fileID: 0}
+    - target: {fileID: 3253827181401127509, guid: cc331125325a29f439c1c4e97b62aa42, type: 3}
+      propertyPath: nitroMaxSpeed
+      value: 20
+      objectReference: {fileID: 0}
+    - target: {fileID: 3253827181401127509, guid: cc331125325a29f439c1c4e97b62aa42, type: 3}
+      propertyPath: dashSpeedBoost
+      value: 5
+      objectReference: {fileID: 0}
     - target: {fileID: 4163419856210308073, guid: cc331125325a29f439c1c4e97b62aa42, type: 3}
       propertyPath: m_Name
       value: Bike
@@ -692,17 +717,6 @@ Transform:
   m_CorrespondingSourceObject: {fileID: 6671980444179555606, guid: cc331125325a29f439c1c4e97b62aa42, type: 3}
   m_PrefabInstance: {fileID: 1863924264}
   m_PrefabAsset: {fileID: 0}
---- !u!114 &1863924268 stripped
-MonoBehaviour:
-  m_CorrespondingSourceObject: {fileID: 6355037342713740603, guid: cc331125325a29f439c1c4e97b62aa42, type: 3}
-  m_PrefabInstance: {fileID: 1863924264}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 0}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 260202558d1ab814889755e9dfb1b976, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::HandlebarSteering
 --- !u!114 &1863924269 stripped
 MonoBehaviour:
   m_CorrespondingSourceObject: {fileID: 7384588490509539697, guid: cc331125325a29f439c1c4e97b62aa42, type: 3}
@@ -776,7 +790,6 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::BikeHud
   bike: {fileID: 1863924265}
   pedals: {fileID: 1863924269}
-  steering: {fileID: 1863924268}
 --- !u!4 &1987416851
 Transform:
   m_ObjectHideFlags: 0
