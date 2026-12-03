@@ -59,8 +59,27 @@ public static class MissionMapBuilder
         var route = JsonUtility.FromJson<RouteData>(File.ReadAllText(RecipeDir + "/route.json"));
         var meta = JsonUtility.FromJson<TerrainMeta>(File.ReadAllText(RecipeDir + "/terrain.json"));
 
+        // Unity nie pozwala dodać sceny tymczasowej, gdy otwarta jest scena bez pliku ("Untitled") – a tak jest zaraz po
+        // sklonowaniu projektu, kiedy automat buduje mapę. Pustą, niezmienioną scenę Untitled zastępujemy wtedy sceną
+        // tymczasową, a po budowie otwieramy z powrotem zapisane sceny (albo scenę gry). Zmienionej Untitled nie ruszamy.
+        bool replace = false;
+        var reopen = new List<string>();
+        for (int i = 0; i < SceneManager.sceneCount; i++)
+        {
+            Scene s = SceneManager.GetSceneAt(i);
+            if (!string.IsNullOrEmpty(s.path)) { reopen.Add(s.path); continue; }
+            if (s.isDirty)
+            {
+                Debug.LogError("[MissionMapBuilder] Otwarta jest niezapisana nowa scena (Untitled). Zapisz ją albo otwórz " +
+                               GameScenePath + ", a potem użyj Tools/Mission/Rebuild Map.");
+                return false;
+            }
+            replace = true;
+        }
+        if (replace && reopen.Count > 0 && !EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return false;
+
         Scene previousActive = SceneManager.GetActiveScene();
-        Scene scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Additive);
+        Scene scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, replace ? NewSceneMode.Single : NewSceneMode.Additive);
         SceneManager.SetActiveScene(scene);
         try
         {
@@ -73,13 +92,28 @@ public static class MissionMapBuilder
         }
         finally
         {
-            if (previousActive.IsValid()) SceneManager.SetActiveScene(previousActive);
-            EditorSceneManager.CloseScene(scene, true);
+            if (replace) RestoreScenes(reopen);
+            else
+            {
+                if (previousActive.IsValid()) SceneManager.SetActiveScene(previousActive);
+                EditorSceneManager.CloseScene(scene, true);
+            }
             MissionMapEditorHooks.RefreshPreviews();
         }
         MissionMapAutoBuild.WriteStamp();
         Debug.Log($"[MissionMapBuilder] Gotowe: {MapPrefabPath} (tor {route.lengthM / 1000f:0.00} km)");
         return true;
+    }
+
+    const string GameScenePath = "Assets/Scenes/Game.unity";
+
+    /// <summary>Po budowie w miejsce sceny Untitled: otwiera z powrotem zapisane sceny, a gdy ich nie było – scenę gry.</summary>
+    static void RestoreScenes(List<string> paths)
+    {
+        if (paths.Count == 0 && File.Exists(GameScenePath)) paths.Add(GameScenePath);
+        if (paths.Count == 0) { EditorSceneManager.NewScene(NewSceneSetup.DefaultGameObjects, NewSceneMode.Single); return; }
+        for (int i = 0; i < paths.Count; i++)
+            EditorSceneManager.OpenScene(paths[i], i == 0 ? OpenSceneMode.Single : OpenSceneMode.Additive);
     }
 
     static void BuildInto(Scene scene, RouteData route, TerrainMeta meta)
