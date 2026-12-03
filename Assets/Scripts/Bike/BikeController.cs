@@ -200,6 +200,13 @@ public class BikeController : MonoBehaviour
     float yawRate;              // rad/s, + = w prawo
     float lean;                 // stopnie, + = w prawo
     Vector3 lastForward;
+    // Prędkość narzucona z zewnątrz (np. przyciąganie hakiem); null = normalna jazda. Patrz SetExternalVelocity.
+    Vector3? externalVelocity;
+    Vector3 externalFacing;
+    float externalTurnRate;      // stopnie/s
+    // Uwięź (np. lina haka): rower nie może się oddalić od punktu zaczepienia dalej niż tetherLength. Patrz SetTether.
+    Vector3? tetherAnchor;
+    float tetherLength;
     Vector3 groundTangent = Vector3.forward;
     Vector3 groundNormal = Vector3.up;
     float slopeAccel;
@@ -806,6 +813,12 @@ public class BikeController : MonoBehaviour
         if (wallBounceCooldownTimer > 0f) wallBounceCooldownTimer = Mathf.Max(0f, wallBounceCooldownTimer - dt);
         SampleGround();
         TrackSafePosition(dt);
+
+        if (externalVelocity.HasValue && !fallen && !controlLocked)
+        {
+            MoveExternal(externalVelocity.Value);
+            return;
+        }
         DecayPedalGrip(dt);
 
         // Przyklejenie do ściany: kontakt w locie (zapisany po poprzednim kroku fizyki) i nie zaraz po wall-jumpie.
@@ -1077,8 +1090,101 @@ public class BikeController : MonoBehaviour
             if (wasClimbing && speed < rampLaunchSpeed) v.y = Mathf.Min(v.y, 0.3f);
         }
         wasClimbing = climbing;
-        rb.linearVelocity = v;
+        rb.linearVelocity = ApplyTether(v, dt);
         lastForward = dir;
+    }
+
+    /// <summary>
+    /// Narzuca rowerowi prędkość z zewnątrz (np. przyciąganie hakiem). Dopóki jest ustawiona (nie null), rower nie liczy
+    /// własnego ruchu: nie napędza się, nie skręca, nie wykrywa zderzeń (gwałtowna zmiana kierunku nie kończy się
+    /// upadkiem), a grawitacja jest wyłączona - Rigidbody porusza się dokładnie z tą prędkością. null oddaje sterowanie;
+    /// rower jedzie dalej ze składową tej prędkości wzdłuż swojego kierunku. Ignorowane, gdy rower leży albo
+    /// sterowanie jest zablokowane. Wywołuj z FixedUpdate (wartość działa od najbliższego kroku fizyki roweru).
+    /// Opcjonalnie rower obraca się stopniowo (turnRate, stopnie/s) w stronę faceDirection (liczy się tylko jego
+    /// rzut na poziom); turnRate = 0 albo kierunek pionowy/zerowy = bez obrotu.
+    /// </summary>
+    public void SetExternalVelocity(Vector3? velocity, Vector3 faceDirection = default, float turnRate = 0f)
+    {
+        externalVelocity = velocity;
+        externalFacing = faceDirection;
+        externalTurnRate = velocity.HasValue ? Mathf.Max(0f, turnRate) : 0f;
+    }
+
+    /// <summary>Czy rowerem steruje teraz prędkość z zewnątrz (<see cref="SetExternalVelocity"/>).</summary>
+    public bool HasExternalVelocity => externalVelocity.HasValue;
+
+    /// <summary>
+    /// Uwięź (np. lina haka): od tej chwili rower nie oddali się od <paramref name="anchor"/> dalej niż
+    /// <paramref name="length"/> (m) - składowa prędkości "od zaczepu" jest usuwana, gdy lina jest napięta, więc
+    /// w powietrzu rower wisi i buja się jak wahadło, a na ziemi może jeździć tylko po okręgu lub w stronę zaczepu.
+    /// Usunięta w ostatnim kroku prędkość jest dostępna w <see cref="TetherOutwardSpeed"/> (do zerwania liny przy
+    /// szarpnięciu). null zdejmuje uwięź. Wywołuj z FixedUpdate co krok, jeśli zaczep się porusza.
+    /// </summary>
+    public void SetTether(Vector3? anchor, float length = 0f)
+    {
+        tetherAnchor = anchor;
+        tetherLength = Mathf.Max(0.01f, length);
+        if (!anchor.HasValue) TetherOutwardSpeed = 0f;
+    }
+
+    /// <summary>Prędkość (m/s) "od zaczepu", którą uwięź zatrzymała w ostatnim kroku fizyki - siła szarpnięcia liny.</summary>
+    public float TetherOutwardSpeed { get; private set; }
+
+    Vector3 ApplyTether(Vector3 v, float dt)
+    {
+        TetherOutwardSpeed = 0f;
+        if (!tetherAnchor.HasValue) return v;
+
+        Vector3 toAnchor = tetherAnchor.Value - rb.position;
+        float dist = toAnchor.magnitude;
+        if (dist < 1e-4f || dist < tetherLength - 0.01f) return v;   // lina luźna
+
+        Vector3 dir = toAnchor / dist;
+        float outward = -Vector3.Dot(v, dir);
+        if (outward > 0f)
+        {
+            v += dir * outward;
+            TetherOutwardSpeed = outward;
+        }
+        // Korekta, gdy rower już jest za daleko (np. po kolizji): łagodnie z powrotem na długość liny.
+        float excess = dist - tetherLength;
+        if (excess > 0f) v += dir * Mathf.Min(excess * 0.5f / dt, 5f);
+        return v;
+    }
+
+    void MoveExternal(Vector3 v)
+    {
+        // Stopniowy obrót w stronę zadanego kierunku; yawRate = faktyczna prędkość obrotu, więc rower się w nim
+        // naturalnie przechyla (jak w zakręcie).
+        float dt = Time.fixedDeltaTime;
+        yawRate = 0f;
+        Vector3 face = new Vector3(externalFacing.x, 0f, externalFacing.z);
+        if (externalTurnRate > 0f && face.sqrMagnitude > 1e-6f)
+        {
+            float targetYaw = Mathf.Atan2(face.x, face.z) * Mathf.Rad2Deg;
+            float newYaw = Mathf.MoveTowardsAngle(yaw, targetYaw, externalTurnRate * dt);
+            yawRate = Mathf.DeltaAngle(yaw, newYaw) * Mathf.Deg2Rad / dt;
+            yaw = newYaw;
+        }
+
+        Quaternion rotation = Quaternion.Euler(0f, yaw, 0f);
+        Vector3 forward = rotation * Vector3.forward;
+
+        rb.MoveRotation(rotation);
+        rb.angularVelocity = Vector3.zero;
+        rb.useGravity = false;
+        v = ApplyTether(v, dt);
+        rb.linearVelocity = v;
+
+        // Prędkość jazdy = składowa wzdłuż kierunku roweru: HUD/FOV pokazują ruch, a po oddaniu sterowania test
+        // zderzeń (porównanie z faktyczną prędkością wzdłuż lastForward) nie widzi skoku i nie przewraca roweru.
+        speed = Mathf.Clamp(Vector3.Dot(v, forward), 0f, maxSpeed);
+        lastForward = forward;
+        gripLoad = 0f;
+        climbing = wasClimbing = false;
+        pendingJumpVelY = 0f;
+        airborne = !grounded;
+        if (airborne) lastAirVelY = v.y;
     }
 
     void Fall(FallKind kind, float side, string description, float atSpeed)
@@ -1290,6 +1396,9 @@ public class BikeController : MonoBehaviour
     public void ResetBike()
     {
         HasPedaled = false;
+        externalVelocity = null;
+        externalTurnRate = 0f;
+        SetTether(null);
         speed = 0f;
         reverseHeld = nitroHeld = nitroActive = false;
         yaw = startYaw;
