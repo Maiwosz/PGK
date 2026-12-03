@@ -771,6 +771,10 @@ PrefabInstance:
       propertyPath: aimReference
       value: 0
       objectReference: {fileID: 0}
+    - target: {fileID: 2953054206466742162, guid: 2fc4c35d6e2544b1ab13bc5cd45c38da, type: 3}
+      propertyPath: holdToGrapple
+      value: 1
+      objectReference: {fileID: 0}
     - target: {fileID: 8360431259657983614, guid: 2fc4c35d6e2544b1ab13bc5cd45c38da, type: 3}
       propertyPath: m_LocalPosition.x
       value: 1700.6351

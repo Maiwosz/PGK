@@ -23,7 +23,9 @@ using UnityEngine.InputSystem;
 ///     na wahadle), a szarpnięcie szybsze niż <see cref="ropeBreakSpeed"/> ją zrywa;
 ///   * lina pęka też, gdy przetnie jakiś obiekt (brak bezpośredniej linii od wylotu do zaczepu);
 ///   * po dociągnięciu roweru do celu (<see cref="arriveDistance"/>) albo gdy rower utknie, lina znika;
-///   * puszczenie haka (LPM) zrywa linę.
+///   * puszczenie haka (LPM) zrywa linę;
+///   * sterowanie alternatywne (<see cref="holdToGrapple"/>): wciśnięcie PPM to strzał, trzymanie - lot grota
+///     i automatyczne przyciąganie po wbiciu, puszczenie PPM zrywa linę.
 /// Celowanie i lot liny działają w LateUpdate (po pochyleniu roweru i obrocie kierownicy - bez drgań),
 /// a przyciąganie w FixedUpdate przez <see cref="BikeController.SetExternalVelocity"/> - PRZED BikeController
 /// (DefaultExecutionOrder), żeby rower użył nowej prędkości w tym samym kroku fizyki.
@@ -105,6 +107,9 @@ public class GrapplingHook : MonoBehaviour
     [SerializeField] bool grappleTrain = true;
     [Tooltip("Zaznaczone = po wbiciu grota trzeba ponownie kliknąć PPM, żeby zacząć przyciąganie; odznaczone = wystarczy dalej trzymać PPM od strzału.")]
     [SerializeField] bool pullRequiresNewClick = true;
+    [Tooltip("Sterowanie alternatywne: wciśnięcie PPM wystrzeliwuje linę, dalsze trzymanie - lot i po wbiciu grota automatyczne przyciąganie, " +
+             "puszczenie PPM zrywa linę. Zaznaczone = pullRequiresNewClick i clickMaxDuration są pomijane.")]
+    [SerializeField] bool holdToGrapple = false;
     [Tooltip("Przy wbitym grocie: wciśnięcie PPM puszczone przed upływem tylu sekund to kliknięcie - zrywa linę; dłuższe to trzymanie - przyciąga.")]
     [SerializeField, Min(0.01f)] float clickMaxDuration = 0.2f;
 
@@ -329,9 +334,24 @@ public class GrapplingHook : MonoBehaviour
         {
             AimPoint = FindAimPoint(ray);
             HoldOnSightLine(ray);
+            if (holdToGrapple)
+            {
+                // Sterowanie alternatywne: wciśnięcie PPM = strzał, trzymanie = lot i (po wbiciu) przyciąganie,
+                // puszczenie PPM = zerwanie liny na każdym etapie.
+                if (mouse.rightButton.wasPressedThisFrame && rope == RopeState.None && Time.time >= nextFireTime)
+                {
+                    nextFireTime = Time.time + fireInterval;
+                    Fire();
+                }
+                else if (!mouse.rightButton.isPressed && rope != RopeState.None)
+                {
+                    BreakRope();
+                }
+                pullHeld = rope == RopeState.Attached && mouse.rightButton.isPressed;
+            }
             // PPM tylko przy trzymanym haku: bez liny - strzał (jeden na kliknięcie, nie częściej niż fireInterval),
             // przy wbitym grocie - start przyciągania; w trakcie lotu grota kliknięcia są pomijane.
-            if (mouse.rightButton.wasPressedThisFrame)
+            else if (mouse.rightButton.wasPressedThisFrame)
             {
                 if (rope == RopeState.Attached)
                 {
@@ -351,7 +371,8 @@ public class GrapplingHook : MonoBehaviour
             {
                 BreakRope();
             }
-            pullHeld = rope == RopeState.Attached && pullArmed && mouse.rightButton.isPressed;
+            if (!holdToGrapple)
+                pullHeld = rope == RopeState.Attached && pullArmed && mouse.rightButton.isPressed;
         }
 
         if (rope == RopeState.Flying) UpdateFlight(Time.deltaTime);
