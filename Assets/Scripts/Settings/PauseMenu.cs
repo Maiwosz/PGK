@@ -63,6 +63,7 @@ public class PauseMenu : MonoBehaviour
     float X0 => (virt.x - PanelW) * 0.5f;
     Rect SliderRect(int i) => new Rect(X0 + 300f, 215f + i * 70f, 340f, 36f);
     Rect ModeRect(int i) => new Rect(X0 + 40f + i * 320f, 650f, 300f, 62f);
+    Rect GearsRect(int i) => new Rect(X0 + 700f + i * 180f, 650f, 170f, 62f);
     const int KeyCount = 8;
     Rect KeyRect(int i) => new Rect(X0 + 1090f, 205f + i * 62f, 330f, 50f);
     Rect ResetKeysRect => new Rect(X0 + 1090f, 205f + KeyCount * 62f + 15f, 330f, 50f);
@@ -105,6 +106,8 @@ public class PauseMenu : MonoBehaviour
                 if (Grow(SliderRect(i), 14f).Contains(p)) { dragSlider = i; break; }
             for (int i = 0; i < 2; i++)
                 if (ModeRect(i).Contains(p)) SetMode(i);
+            for (int i = 0; i < 2; i++)
+                if (GearsRect(i).Contains(p)) GameSettings.GearsEnabled = i == 1;
             for (int i = 0; i < KeyCount; i++)
                 if (KeyRect(i).Contains(p)) listening = i;
             if (ResetKeysRect.Contains(p)) GameSettings.ResetKeys();
@@ -213,6 +216,14 @@ public class PauseMenu : MonoBehaviour
         Button(ModeRect(1), "Rytm", !hold, false);
         string desc = hold ? "Trzymaj klawisz nogi do końca skoku (jak w oryginale)." : "Klikaj w takt, gdy pasek z boku ekranu zejdzie do środka.";
         Text(new Rect(x0 + 40f, 722f, 620f, 40f), desc, 22, Dim, TextAnchor.MiddleLeft, FontStyle.Normal);
+
+        // biegi
+        Text(new Rect(x0 + 700f, 600f, 360f, 40f), "BIEGI", 32, Gold, TextAnchor.MiddleLeft, FontStyle.Bold);
+        bool gears = GameSettings.GearsEnabled;
+        Button(GearsRect(0), "Automat", !gears, false);
+        Button(GearsRect(1), "Ręczne", gears, false);
+        string gearDesc = gears ? "Zmieniasz biegi sam (" + GameSettings.KeyName(GameAction.GearHeavier) + " / " + GameSettings.KeyName(GameAction.GearLighter) + ")." : "Zawsze optymalny napęd.";
+        Text(new Rect(x0 + 700f, 722f, 360f, 40f), gearDesc, 22, Dim, TextAnchor.MiddleLeft, FontStyle.Normal);
 
         // klawisze
         Text(new Rect(x0 + 1090f, 160f, 400f, 40f), "KLAWISZE", 32, Gold, TextAnchor.MiddleLeft, FontStyle.Bold);

@@ -107,7 +107,7 @@ public class HelpPopup : MonoBehaviour
         string[,] keys =
         {
             { GameSettings.KeyName(GameAction.PedalLeft) + " / " + GameSettings.KeyName(GameAction.PedalRight), pm != null ? pm.ControlsHelp : "pedałuj (naprzemiennie)" },
-            { GameSettings.KeyName(GameAction.GearHeavier) + " / " + GameSettings.KeyName(GameAction.GearLighter), "bieg cięższy / lżejszy" },
+            { GameSettings.GearsEnabled ? GameSettings.KeyName(GameAction.GearHeavier) + " / " + GameSettings.KeyName(GameAction.GearLighter) : "", "bieg cięższy / lżejszy" },
             { GameSettings.KeyName(GameAction.Brake), "hamulec" },
             { GameSettings.KeyName(GameAction.Jump), "skok (po upadku: przytrzymaj, aby wstać)" },
             { "LPM na uchwycie", "kierowanie – przytrzymaj i obracaj myszką" },
@@ -115,10 +115,11 @@ public class HelpPopup : MonoBehaviour
             { "LPM na broni", "chwyć broń i celuj (kursor); PPM – strzał" },
             { GameSettings.KeyName(GameAction.Restart), "restart misji" },
             { "F1", "to okno (zatrzymuje grę)" },
-            { "Esc", "ustawienia: dźwięk, tryb pedałowania, klawisze (zatrzymuje grę)" },
+            { "Esc", "ustawienia: dźwięk, tryb pedałowania, biegi, klawisze (zatrzymuje grę)" },
         };
         for (int i = 0; i < keys.GetLength(0); i++)
         {
+            if (keys[i, 0].Length == 0) continue;   // np. biegi wyłączone w ustawieniach
             Text(new Rect(x, yl, u * 8.5f, u * 1.1f), keys[i, 0], u * 0.85f, Cyan, TextAnchor.UpperLeft, FontStyle.Bold);
             yl += Paragraph(x + u * 8.7f, yl, colW - u * 8.7f, keys[i, 1], u * 0.85f, Color.white, TextAnchor.UpperLeft);
             yl += u * 0.3f;
@@ -131,12 +132,13 @@ public class HelpPopup : MonoBehaviour
         string[] mech =
         {
             pm != null ? pm.MechanicsHelp.Replace("A albo D", GameSettings.KeyName(GameAction.PedalLeft) + " albo " + GameSettings.KeyName(GameAction.PedalRight)).Replace("A i D", GameSettings.KeyName(GameAction.PedalLeft) + " i " + GameSettings.KeyName(GameAction.PedalRight)) : "",
-            "<b>Biegi.</b> Pasek przy dolnej krawędzi pokazuje wszystkie biegi od najlżejszego (z lewej) do najcięższego (z prawej). Trzymaj biały wskaźnik w zielonym – tam napęd jest najmocniejszy. Optimum przesuwa się w prawo razem z prędkością.",
+            !GameSettings.GearsEnabled ? "" : "<b>Biegi.</b> Pasek przy dolnej krawędzi pokazuje wszystkie biegi od najlżejszego (z lewej) do najcięższego (z prawej). Trzymaj biały wskaźnik w zielonym – tam napęd jest najmocniejszy. Optimum przesuwa się w prawo razem z prędkością.",
             "<b>Zmęczenie.</b> Błędy w pedałowaniu męczą, seria dobrych ruchów pozwala odpocząć. Zmęczenie zwęża pole widzenia i osłabia pedałowanie.",
             "<b>Strzelanie.</b> Big Smoke z wieżyczki namierza gangsterów sam, ale celuje tym lepiej, im stabilniej jedziesz – bez szarpania kierownicą i gwałtownego hamowania.",
         };
         for (int i = 0; i < mech.Length; i++)
         {
+            if (mech[i].Length == 0) continue;
             yr += Paragraph(xr, yr, colW, mech[i], u * 0.8f, Dim, TextAnchor.UpperLeft);
             yr += u * 0.5f;
         }

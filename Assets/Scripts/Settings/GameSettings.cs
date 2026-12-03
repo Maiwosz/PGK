@@ -82,6 +82,15 @@ public static class GameSettings
         set { PlayerPrefs.SetInt(ModeKey, value); Changed?.Invoke(); }
     }
 
+    const string GearsKey = "gears_enabled";
+
+    /// <summary>Ręczna zmiana biegów. Domyślnie wyłączona: rower sam ma zawsze optymalne przełożenie.</summary>
+    public static bool GearsEnabled
+    {
+        get => PlayerPrefs.GetInt(GearsKey, 0) == 1;
+        set { PlayerPrefs.SetInt(GearsKey, value ? 1 : 0); Changed?.Invoke(); }
+    }
+
     /// <summary>Tryb wybrany przez gracza na danym rowerze albo null, gdy gracz niczego nie wybierał.</summary>
     public static PedalingMode ChosenMode(PedalDrive drive)
     {

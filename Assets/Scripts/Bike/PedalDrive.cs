@@ -152,6 +152,17 @@ public class PedalDrive : MonoBehaviour
     /// <summary>Obroty koła na jeden obrót korby (większe = cięższy bieg).</summary>
     public float GearRatio => RatioAtPosition(gearPos);
 
+    /// <summary>
+    /// Przełożenie, którym naprawdę jedziemy przy prędkości v: bieg gracza albo – bez biegów – przełożenie o szczytowej
+    /// mocy (kadencja w połowie zakresu), ograniczone do zakresu przełożeń roweru.
+    /// </summary>
+    public float RatioFor(float v)
+    {
+        if (GameSettings.GearsEnabled || order == null || order.Length == 0) return GearRatio;
+        float optimal = Mathf.Max(v, minEffectiveSpeed) / (wheelRadius * maxCrankOmega * 0.5f);
+        return Mathf.Clamp(optimal, RatioAtPosition(0), RatioAtPosition(order.Length - 1));
+    }
+
     /// <summary>Przełożenie biegu o danym miejscu w kolejności (0 = najlżejszy).</summary>
     public float RatioAtPosition(int pos)
     {
@@ -173,7 +184,7 @@ public class PedalDrive : MonoBehaviour
     public float GearReferenceSpeed(float v) => Mathf.Max(v, startOptimumSpeed);
 
     float OmegaFor(float ratio, float v) => Mathf.Max(v, minEffectiveSpeed) / (ratio * wheelRadius);
-    float CrankOmega(float v) => OmegaFor(GearRatio, v);
+    float CrankOmega(float v) => OmegaFor(RatioFor(v), v);
     public float CadenceRpm(float v) => CrankOmega(v) * 60f / (2f * Mathf.PI);
     /// <summary>Kadencja (obr/min), przy której moment spada do zera.</summary>
     public float MaxCadenceRpm => maxCrankOmega * 60f / (2f * Mathf.PI);
@@ -271,6 +282,7 @@ public class PedalDrive : MonoBehaviour
     /// <summary>Zmiana biegu o jedno miejsce: +1 cięższy, -1 lżejszy.</summary>
     public void Shift(int direction)
     {
+        if (!GameSettings.GearsEnabled) return;
         int before = gearPos;
         gearPos = Mathf.Clamp(gearPos + direction, 0, order.Length - 1);
         ApplyGear();
@@ -326,7 +338,7 @@ public class PedalDrive : MonoBehaviour
         float level = (Pushing ? ProfileAt(Progress) * Quality : 0f) + tailLevel;
         if (level <= 0f) return 0f;
         // Zmęczony rowerzysta kręci wolniej i słabiej; skok trwa dłużej, ale za jednostkę czasu daje mniej.
-        return DriveAccelerationAt(GearRatio, speed) * level * PedalSpeedFactor;
+        return DriveAccelerationAt(RatioFor(speed), speed) * level * PedalSpeedFactor;
     }
 
     /// <summary>

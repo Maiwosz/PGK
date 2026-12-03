@@ -44,17 +44,54 @@ public class BikeController : MonoBehaviour
     [Tooltip("Prędkość obrotu roweru w locie (stopnie/s) przy pełnym skręcie kierownicy.")]
     [SerializeField] float airYawSpeed = 110f;
 
-    [Header("Parkour (wall-bounce i lądowanie)")]
-    [Tooltip("Maksymalna prędkość pionowa (m/s) przy odbiciu od ściany pod płytkim kątem.")]
-    [SerializeField] float wallBounceUpSpeed = 5.2f;
-    [Tooltip("Maksymalny dodatkowy impuls prędkości (m/s) przy odbiciu pod płytkim kątem.")]
-    [SerializeField] float wallBounceSpeedBoost = 2.5f;
-    [Tooltip("Maksymalny kąt natarcia na ścianę (stopnie), przy którym działa wall-jump; powyżej = normalne zderzenie.")]
+    [Header("Parkour – jazda po ścianie (wallride) i wall-jump")]
+    [Tooltip("Maksymalny kąt natarcia na ścianę (stopnie), przy którym rower wjeżdża na ścianę; powyżej = normalne zderzenie.")]
     [SerializeField, Range(10f, 80f)] float wallBounceMaxAngle = 55f;
-    [Tooltip("Okno czasowe (s) po kontakcie ze ścianą w locie, w którym Spacja wykonuje wall-bounce.")]
-    [SerializeField] float wallBounceWindow = 0.16f;
-    [Tooltip("Ile sekund (s) trzeba NIE dotykać ściany po wall-jumpie, żeby móc go użyć ponownie w powietrzu.")]
-    [SerializeField] float wallDetachResetTime = 0.25f;
+    [Tooltip("Przechył roweru i kamery od ściany (stopnie) podczas jazdy po niej. Skok od ściany leci wzdłuż przechylonej osi, " +
+             "więc ten kąt decyduje o proporcji: mniejszy = bardziej w górę, większy = mocniej od ściany.")]
+    [SerializeField, Range(0f, 45f)] float wallTiltAngle = 20f;
+    [Tooltip("Największe nachylenie toru jazdy po ścianie (stopnie) przy pełnym skręcie kierownicy: w stronę ściany = w górę, od ściany = w dół.")]
+    [SerializeField, Range(10f, 85f)] float wallMaxPitch = 60f;
+    [Tooltip("Jak szybko (stopnie/s) tor jazdy po ścianie obraca się w górę / w dół za kierownicą.")]
+    [SerializeField] float wallPitchRate = 140f;
+    [Tooltip("Ile grawitacji działa na pęd podczas jazdy po ścianie: 1 = pełna zamiana prędkości na wysokość (pod górę zwalnia, w dół przyspiesza).")]
+    [SerializeField, Range(0f, 2f)] float wallGravityScale = 1f;
+    [Tooltip("Ile napędu z pedałów działa na ścianie (1 = jak na ziemi). Pod stromą górę grawitacja i tak wygrywa.")]
+    [SerializeField, Range(0f, 1.5f)] float wallDriveScale = 1f;
+    [Tooltip("Opór toczenia po ścianie (m/s^2).")]
+    [SerializeField] float wallFriction = 0.08f;
+    [Tooltip("Od tej prędkości (m/s) rower w ogóle nie opada na ścianie; wolniej – opada tym szybciej, im wolniej jedzie.")]
+    [SerializeField] float wallHoldSpeed = 10f;
+    [Tooltip("Prędkość opadania (m/s) na ścianie przy zerowej prędkości jazdy; maleje z kwadratem prędkości do zera przy wallHoldSpeed.")]
+    [SerializeField] float wallSlideMaxSpeed = 7f;
+    [Tooltip("Jak mocno każda ocena pedałowania zmienia przyczepność na ścianie (0..1; większe = szybciej reaguje na ostatnie ruchy).")]
+    [SerializeField, Range(0.05f, 1f)] float wallPedalResponse = 0.4f;
+    [Tooltip("Ile sekund bez nowego ruchu pedałem przyczepność z pedałowania się trzyma (np. lot przed wjazdem na ścianę).")]
+    [SerializeField] float wallPedalGrace = 0.8f;
+    [Tooltip("W ile sekund przyczepność z pedałowania spada od pełnej do zera, gdy gracz przestał pedałować.")]
+    [SerializeField] float wallPedalDecay = 1.5f;
+    [Tooltip("Ile sekund po zjechaniu z końca ściany skok od niej jeszcze działa (coyote time ściany).")]
+    [SerializeField] float wallCoyoteTime = 0.12f;
+    [Tooltip("Jak bardzo (stopnie) kamera unosi się / opuszcza za torem jazdy po ścianie (część nachylenia toru).")]
+    [SerializeField, Range(0f, 1f)] float wallViewPitch = 0.5f;
+    [Tooltip("Wytracanie (1/s) bocznej prędkości odbicia od ściany w locie.")]
+    [SerializeField] float wallPushAirDrag = 0.4f;
+
+    [Header("Parkour – asysta ściany (jak w Titanfall)")]
+    [Tooltip("Na ile sekund do przodu przewidujemy tor lotu, szukając ściany. 0 = bez asysty.")]
+    [SerializeField, Range(0f, 1f)] float wallAssistHorizon = 0.4f;
+    [Tooltip("Zasięg bocznych czujników (m): wykrywają ścianę, wzdłuż której lecimy równolegle (tor jej nie przecina).")]
+    [SerializeField] float wallSenseRange = 1.3f;
+    [Tooltip("Promień kuli, którą sprawdzamy tor lotu (m) – szerokość roweru.")]
+    [SerializeField] float wallAssistRadius = 0.3f;
+    [Tooltip("Zasięg magnesu (m): bliżej ściany rower jest do niej przyciągany.")]
+    [SerializeField] float wallMagnetRange = 1.5f;
+    [Tooltip("Największa prędkość przyciągania do ściany (m/s), tylko poziomo. 0 = bez magnesu.")]
+    [SerializeField] float wallMagnetSpeed = 3f;
+    [Tooltip("Z tej odległości (m) rower przykleja się do ściany od razu, bez czekania na kolizję.")]
+    [SerializeField] float wallAttachDistance = 0.7f;
+    [Tooltip("Skręt kierownicą od ściany mocniejszy niż ten (stopnie) wyłącza asystę – zawsze da się ścianę ominąć.")]
+    [SerializeField] float wallAssistSteerRelease = 10f;
     [Tooltip("Boost prędkości (m/s) za czyste lądowanie na zjeździe.")]
     [SerializeField] float downhillLandBoost = 2.5f;
 
@@ -207,13 +244,32 @@ public class BikeController : MonoBehaviour
     int airJumpsLeft;
     bool airborne;
     float pendingJumpVelY;
-    float wallContactTimer;
-    float wallBounceCooldownTimer;
-    bool wallJumpReady = true;
-    float wallDetachTimer;
+    float wallContactTimer;        // > 0: niedawny kontakt ze ścianą (coyote time ściany)
+    float wallBounceCooldownTimer; // > 0: zaraz po wall-jumpie – ignorujemy ścianę i nie liczymy zderzenia
+    bool onWall;                   // przyklejony do ściany (jazda po niej)
+    Vector3 wallAlong;             // poziomy kierunek jazdy wzdłuż ściany (stały podczas jednej jazdy)
+    float wallPitch;               // nachylenie toru jazdy po ścianie (stopnie, + = w górę)
+    float wallSpeed;               // prędkość wzdłuż toru po ścianie (m/s)
+    float wallSlideFall;           // prędkość zsuwania się w dół (m/s) po utracie przyczepności
+    float wallDistance;            // odstęp środka roweru od ściany, utrzymywany podczas jazdy
+    float wallViewPitchSmooth;     // wizualne uniesienie kamery za torem
+    readonly RaycastHit[] wallHits = new RaycastHit[8];
+    bool wallAhead;                // asysta: ściana na torze lotu albo tuż obok
+    Vector3 aheadNormal;
+    float aheadSide;               // jak wallSide, dla przewidzianej ściany
+    float aheadFactor;             // 0..1: jak blisko kontaktu (do przechyłu przed dotknięciem)
+    float aheadDistance;           // pozioma odległość od płaszczyzny ściany (m)
+    float aheadAngle;              // kąt natarcia na przewidzianą ścianę
+    Vector3 magnetVel;             // poziome przyciąganie do ściany w tym kroku
+    float wallSide;                // +1 = ściana po lewej (przechył w prawo), -1 = po prawej
     Vector3 wallNormal;
     float wallApproachAngle;
     float preWallSpeed;
+    Vector3 airPush;               // boczna prędkość po odbiciu od ściany (w locie, zanika powoli)
+    float lastWallContact = -1f;   // Time.fixedTime ostatniego kontaktu
+
+    /// <summary>Rower jedzie po ścianie (dla dźwięku, HUD).</summary>
+    public bool OnWall => onWall;
     float lastAirVelY;
     float jumpPitch;
     float landDip;
@@ -296,9 +352,35 @@ public class BikeController : MonoBehaviour
     /// <summary>Gracz zaczął pedałować od ostatniego resetu roweru (pierwszy skok pedału). Misja czeka na to, zanim ruszy.</summary>
     public bool HasPedaled { get; private set; }
 
+    /// <summary>Przyczepność do ściany z jakości pedałowania 0..1 (płynna średnia ostatnich ocen).</summary>
+    public float PedalGrip => pedalGrip;
+    float pedalGrip;
+    float lastPedalJudge = -10f;
+
     void OnPedalJudged(PedalDrive.Foot foot, PedalDrive.Judgement judgement, float error, float multiplier)
     {
         if (judgement == PedalDrive.Judgement.Start) HasPedaled = true;
+        float score;
+        switch (judgement)
+        {
+            case PedalDrive.Judgement.Perfect: score = 1f; break;
+            case PedalDrive.Judgement.Good:
+            case PedalDrive.Judgement.Start: score = 0.7f; break;
+            case PedalDrive.Judgement.Early:
+            case PedalDrive.Judgement.Late: score = 0.35f; break;
+            case PedalDrive.Judgement.Mash:
+            case PedalDrive.Judgement.WrongFoot: score = 0f; break;
+            default: return;
+        }
+        pedalGrip = Mathf.Lerp(pedalGrip, score, wallPedalResponse);
+        lastPedalJudge = Time.time;
+    }
+
+    /// <summary>Bez nowych ruchów pedałem (po okresie łaski) przyczepność z pedałowania powoli spada do zera.</summary>
+    void DecayPedalGrip(float dt)
+    {
+        if (Time.time - lastPedalJudge > wallPedalGrace)
+            pedalGrip = Mathf.MoveTowards(pedalGrip, 0f, dt / Mathf.Max(0.05f, wallPedalDecay));
     }
 
     void OnDestroy()
@@ -428,7 +510,7 @@ public class BikeController : MonoBehaviour
 
     void RecordWallContact(Collision collision)
     {
-        if (!airborne || fallen || controlLocked) return;
+        if (!airborne || fallen || controlLocked || wallBounceCooldownTimer > 0f) return;
         Vector3 flatFwd = Quaternion.Euler(0f, yaw, 0f) * Vector3.forward;
         for (int i = 0; i < collision.contactCount; i++)
         {
@@ -443,13 +525,285 @@ public class BikeController : MonoBehaviour
                     float approachDeg = Mathf.Asin(Mathf.Clamp01(into)) * Mathf.Rad2Deg;
                     if (approachDeg > wallBounceMaxAngle) continue;
 
+                    if (onWall) return;      // już przyklejony – kierunek i odstęp prowadzi WallRide
                     wallNormal = n;
                     wallApproachAngle = approachDeg;
-                    wallContactTimer = wallBounceWindow;
+                    wallContactTimer = wallCoyoteTime;
+                    lastWallContact = Time.fixedTime;
+                    Vector3 right = Quaternion.Euler(0f, yaw, 0f) * Vector3.right;
+                    wallSide = Vector3.Dot(n, right) >= 0f ? 1f : -1f;   // normalna w prawo = ściana po lewej
                     return;
                 }
             }
         }
+    }
+
+    // ------------------------------------------------------------ jazda po ścianie (BMX wallride)
+
+    Vector3 WallRayOrigin => rb.position + Vector3.up * 0.5f;
+
+    /// <summary>Promień (albo kula, gdy radius > 0) do ściany z pominięciem własnych zderzaczy roweru.</summary>
+    bool CastToWall(Vector3 origin, Vector3 dir, float dist, out RaycastHit best, float radius = 0f)
+    {
+        best = default;
+        bool found = false;
+        float nearest = float.MaxValue;
+        int n = radius > 0f
+            ? Physics.SphereCastNonAlloc(origin, radius, dir, wallHits, dist, ~0, QueryTriggerInteraction.Ignore)
+            : Physics.RaycastNonAlloc(origin, dir, wallHits, dist, ~0, QueryTriggerInteraction.Ignore);
+        for (int i = 0; i < n; i++)
+        {
+            var h = wallHits[i];
+            if (h.collider.attachedRigidbody == rb || h.collider.transform.IsChildOf(transform)) continue;
+            if (radius > 0f && h.distance <= 0f) continue;   // kula startowała już w czymś – brak sensownej normalnej
+            if (h.distance < nearest) { nearest = h.distance; best = h; found = true; }
+        }
+        return found;
+    }
+
+    /// <summary>
+    /// Przyklejenie do ściany: od teraz rower prowadzimy sami po płaszczyźnie ściany (bez docisku siłami fizyki, więc bez drżenia).
+    /// Pęd z lotu zostaje: kierunek wzdłuż ściany i nachylenie toru biorą się z prędkości w chwili wjazdu.
+    /// </summary>
+    void AttachToWall()
+    {
+        Vector3 n = wallNormal;
+        Vector3 v = rb.linearVelocity;
+        Vector3 fwd = Quaternion.Euler(0f, yaw, 0f) * Vector3.forward;
+        Vector3 tangent = Vector3.Cross(Vector3.up, n).normalized;
+        if (Vector3.Dot(tangent, fwd) < 0f) tangent = -tangent;
+
+        Vector3 inPlane = v - n * Vector3.Dot(v, n);
+        float horiz = Mathf.Max(Vector3.Dot(inPlane, tangent), Mathf.Max(0f, speed) * Vector3.Dot(fwd, tangent));
+        float vert = inPlane.y;
+        wallAlong = tangent;
+        wallSpeed = Mathf.Min(maxSpeed, Mathf.Sqrt(horiz * horiz + vert * vert));
+        wallPitch = Mathf.Clamp(Mathf.Atan2(vert, Mathf.Max(0.01f, horiz)) * Mathf.Rad2Deg, -wallMaxPitch, wallMaxPitch);
+        wallSlideFall = 0f;
+        wallDistance = CastToWall(WallRayOrigin, -n, 2f, out var hit) ? Mathf.Clamp(hit.distance, 0.15f, 1f) : 0.4f;
+        yaw = Mathf.Atan2(tangent.x, tangent.z) * Mathf.Rad2Deg;
+        yawRate = 0f;
+        onWall = true;
+        airPush = Vector3.zero;
+        pendingJumpVelY = 0f;
+        wallContactTimer = wallCoyoteTime;
+        rb.useGravity = false;
+        // Wjazd w locie (zwykle bez pedałowania): przyczepność sprzed skoku trzyma się jeszcze przez okres łaski.
+        lastPedalJudge = Mathf.Max(lastPedalJudge, Time.time);
+        Logged?.Invoke($"wall_attach v={wallSpeed * 3.6f:0.0}km/h pitch={wallPitch:0}deg ang={wallApproachAngle:0}deg");
+    }
+
+    /// <summary>
+    /// Krok jazdy po ścianie: kierownica w stronę ściany obraca tor w górę (kosztem pędu), od ściany – w dół (pęd rośnie).
+    /// Im wolniej jedzie, tym szybciej opada (od wallHoldSpeed w górę – wcale). Puszcza: skok, koniec ściany, ziemia.
+    /// </summary>
+    void WallRide(float dt)
+    {
+        if (fallen || controlLocked) { DetachFromWall(false); return; }
+        // Ziemia pod kołami (zsunięcie się na dół) kończy jazdę – normalne lądowanie przejmie następny krok.
+        if (grounded && groundGap < hoverEnterHeight && rb.linearVelocity.y <= 0.1f) { DetachFromWall(false); return; }
+
+        // Ściana obok? Jej brak (koniec ściany) zrzuca ze ściany z chwilą coyote na skok.
+        if (!CastToWall(WallRayOrigin, -wallNormal, wallDistance + 0.6f, out var hit) || Mathf.Abs(hit.normal.y) > 0.35f)
+        {
+            DetachFromWall(true);
+            Move(dt);
+            return;
+        }
+        Vector3 n = hit.normal;
+        n.y = 0f;
+        n.Normalize();
+        Vector3 tangent = Vector3.Cross(Vector3.up, n).normalized;
+        if (Vector3.Dot(tangent, wallAlong) < 0f) tangent = -tangent;
+        wallNormal = n;
+        wallAlong = tangent;
+        yaw = Mathf.Atan2(tangent.x, tangent.z) * Mathf.Rad2Deg;
+        Vector3 right = Quaternion.Euler(0f, yaw, 0f) * Vector3.right;
+        wallSide = Vector3.Dot(n, right) >= 0f ? 1f : -1f;
+
+        // Kierownica: w stronę ściany = w górę, od ściany = w dół; bez skrętu tor wraca do poziomu.
+        float handlebar = steering != null ? steering.Angle : 0f;
+        float climb = Mathf.Clamp(handlebar / 55f, -1f, 1f) * -wallSide;
+        wallPitch = Mathf.MoveTowards(wallPitch, climb * wallMaxPitch, wallPitchRate * dt);
+
+        // Pęd: pod górę zamienia się na wysokość, w dół wraca; do tego opór.
+        float sinP = Mathf.Sin(wallPitch * Mathf.Deg2Rad);
+        float cosP = Mathf.Cos(wallPitch * Mathf.Deg2Rad);
+        // Pedałowanie napędza też na ścianie (ten sam napęd co na ziemi: tryb, jakość, zmęczenie), słabiej o wallDriveScale.
+        float drive = pedals != null ? pedals.GetDriveAcceleration(wallSpeed) * wallDriveScale : 0f;
+        float brake = Braking && wallSpeed > 0f ? brakeDeceleration : 0f;
+        wallSpeed += (drive - brake - 9.81f * wallGravityScale * sinP - wallFriction - airDrag * wallSpeed * wallSpeed) * dt;
+        wallSpeed = Mathf.Clamp(wallSpeed, 0f, maxSpeed);
+
+        // Opadanie zależy od pędu: przy wallHoldSpeed i szybciej zero, wolniej rośnie z kwadratem braku prędkości.
+        // Wygładzone (bez skoków przy błędzie pedałowania), więc kamera nie szarpie.
+        float lack = 1f - Mathf.Clamp01(wallSpeed / Mathf.Max(0.1f, wallHoldSpeed));
+        // Drugie źródło przyczepności: jakość pedałowania. Idealne pedałowanie = zero opadania przy każdej prędkości.
+        float targetFall = wallSlideMaxSpeed * lack * lack * (1f - pedalGrip);
+        wallSlideFall = Mathf.MoveTowards(wallSlideFall, targetFall, 9.81f * dt);
+
+        Vector3 dir = tangent * cosP + Vector3.up * sinP;
+        Vector3 v = dir * wallSpeed + Vector3.down * wallSlideFall;
+        float gap = hit.distance - wallDistance;                      // > 0 = za daleko od ściany
+        v -= n * Mathf.Clamp(gap / dt * 0.5f, -3f, 3f);              // łagodne trzymanie stałego odstępu
+
+        speed = wallSpeed;
+        yawRate = 0f;
+        gripLoad = 0f;
+        sliding = false;
+        climbing = wasClimbing = false;
+        wallContactTimer = wallCoyoteTime;
+        rb.useGravity = false;
+        rb.MoveRotation(Quaternion.Euler(0f, yaw, 0f));
+        rb.angularVelocity = Vector3.zero;
+        rb.linearVelocity = v;
+        lastForward = dir;
+
+        if (jumpBufferTimer > 0f && jumpCooldownTimer <= 0f)
+        {
+            WallJump(dir * wallSpeed);
+            Move(dt);
+        }
+    }
+
+    /// <summary>Puszczenie ściany bez skoku: pęd poziomy przechodzi na model roweru w locie.</summary>
+    void DetachFromWall(bool fromEdge)
+    {
+        Vector3 v = rb.linearVelocity;
+        Vector3 fwd = Quaternion.Euler(0f, yaw, 0f) * Vector3.forward;
+        speed = Mathf.Clamp(Vector3.Dot(new Vector3(v.x, 0f, v.z), fwd), 0f, maxSpeed);
+        preWallSpeed = speed;
+        onWall = false;
+        wallContactTimer = fromEdge ? wallCoyoteTime : 0f;
+        rb.useGravity = true;
+        airborne = true;
+        Logged?.Invoke($"wall_detach {(fromEdge ? "edge" : "ground")} v={speed * 3.6f:0.0}km/h");
+    }
+
+    /// <summary>
+    /// Wall-jump (jak w BMX): wybicie z siłą zwykłego skoku wzdłuż osi, w której jest przechylony rower i kamera
+    /// (gracz skacze tam, gdzie "patrzy góra" ekranu), plus pęd, który rower miał na ścianie.
+    /// </summary>
+    void WallJump(Vector3 along)
+    {
+        Vector3 fwd = Quaternion.Euler(0f, yaw, 0f) * Vector3.forward;
+        Vector3 axis = Quaternion.AngleAxis(-lean, fwd) * Vector3.up;     // dodatni lean = przechył w prawo
+        Vector3 push = new Vector3(axis.x, 0f, axis.z) * jumpSpeed;
+        float away = Vector3.Dot(push, wallNormal);
+        if (away < 0f) push -= wallNormal * away;                         // nigdy w głąb ściany
+        Vector3 hAlong = new Vector3(along.x, 0f, along.z);
+        float fwdPart = Vector3.Dot(hAlong, fwd);
+        speed = Mathf.Clamp(fwdPart, 0f, maxSpeed);
+        airPush = push + (hAlong - fwd * fwdPart);
+        pendingJumpVelY = Mathf.Max(0.5f, axis.y * jumpSpeed + Mathf.Max(0f, along.y));
+        onWall = false;
+        wallContactTimer = 0f;
+        wallBounceCooldownTimer = 0.15f;
+        rb.useGravity = true;
+        jumpBufferTimer = 0f;
+        jumpCooldownTimer = jumpCooldown;
+        jumpAirTimer = 0.12f;
+        jumpPitch = jumpPitchKick;
+        airJumpsLeft = maxAirJumps;
+        climbing = false;
+        wasClimbing = false;
+        hovering = true;
+        airborne = true;
+        Logged?.Invoke($"wall_jump tilt={lean:0}deg up={pendingJumpVelY:0.0} side={push.magnitude:0.0} v={speed * 3.6f:0.0}km/h");
+    }
+
+    /// <summary>
+    /// Asysta ściany (jak w Titanfall): przewiduje tor lotu na wallAssistHorizon s i sprawdza boki. Gdy ściana jest na torze
+    /// pod dobrym kątem albo tuż obok, rower przechyla się już przed kontaktem, jest przyciągany poziomo (magnes) i z bliska
+    /// przykleja się bez czekania na kolizję. Skręt od ściany wyłącza asystę.
+    /// </summary>
+    void WallAssist(float dt)
+    {
+        wallAhead = false;
+        magnetVel = Vector3.zero;
+        if (!airborne || fallen || controlLocked || onWall || wallBounceCooldownTimer > 0f || wallAssistHorizon <= 0f) return;
+
+        Vector3 origin = WallRayOrigin;
+        Vector3 v = rb.linearVelocity;
+        Vector3 flatV = new Vector3(v.x, 0f, v.z);
+        Vector3 fwd = Quaternion.Euler(0f, yaw, 0f) * Vector3.forward;
+        Vector3 right = Quaternion.Euler(0f, yaw, 0f) * Vector3.right;
+        Vector3 flatDir = flatV.sqrMagnitude > 0.25f ? flatV.normalized : fwd;
+
+        bool found = false;
+        RaycastHit hit = default;
+        float hitTime = 0f;
+
+        // 1) Tor lotu: kilka odcinków paraboli sprawdzanych kulą.
+        const int Steps = 6;
+        float step = wallAssistHorizon / Steps;
+        Vector3 p = origin, pv = v;
+        for (int i = 0; i < Steps && !found; i++)
+        {
+            Vector3 next = p + pv * step + 0.5f * Physics.gravity * step * step;
+            Vector3 seg = next - p;
+            float len = seg.magnitude;
+            if (len > 0.001f && CastToWall(p, seg / len, len, out var h, wallAssistRadius) && Mathf.Abs(h.normal.y) < 0.35f)
+            {
+                hit = h;
+                hitTime = i * step + step * (h.distance / len);
+                found = true;
+            }
+            pv += Physics.gravity * step;
+            p = next;
+        }
+
+        // 2) Boki: ściana równoległa do lotu (tor jej nie przecina).
+        if (!found)
+        {
+            float best = float.MaxValue;
+            for (int k = 0; k < 2; k++)
+            {
+                float s = k == 0 ? 1f : -1f;
+                if (CastToWall(origin, right * s, wallSenseRange, out var h) && Mathf.Abs(h.normal.y) < 0.35f && h.distance < best)
+                {
+                    best = h.distance;
+                    hit = h;
+                    found = true;
+                }
+            }
+            if (found) hitTime = wallAssistHorizon * Mathf.Clamp01(best / Mathf.Max(0.01f, wallSenseRange));
+        }
+        if (!found) return;
+
+        Vector3 n = hit.normal;
+        n.y = 0f;
+        n.Normalize();
+        float into = Mathf.Max(0f, -Vector3.Dot(flatDir, n));
+        float angle = Mathf.Asin(Mathf.Clamp01(into)) * Mathf.Rad2Deg;
+        if (angle > wallBounceMaxAngle) return;                      // czołowo w ścianę – zderzenie, nie wallrun
+
+        float side = Vector3.Dot(n, right) >= 0f ? 1f : -1f;          // normalna w prawo = ściana po lewej
+        // Skręt od ściany (ściana po lewej -> skręt w prawo) wyłącza asystę.
+        float handlebar = steering != null ? steering.Angle : 0f;
+        if (handlebar * side > wallAssistSteerRelease) return;
+
+        float dist = Mathf.Max(0f, Vector3.Dot(origin - hit.point, n));
+        wallAhead = true;
+        aheadNormal = n;
+        aheadSide = side;
+        aheadDistance = dist;
+        aheadAngle = angle;
+        aheadFactor = 1f - Mathf.Clamp01(hitTime / wallAssistHorizon);
+
+        if (dist <= wallAttachDistance)
+        {
+            // Z bliska: przyklejenie od razu (jak Titanfall), bez czekania na kolizję.
+            wallNormal = n;
+            wallApproachAngle = angle;
+            wallSide = side;
+            lastWallContact = Time.fixedTime;
+            AttachToWall();
+            wallAhead = false;
+            return;
+        }
+        if (dist < wallMagnetRange && wallMagnetSpeed > 0f)
+            magnetVel = -n * wallMagnetSpeed * Mathf.Sqrt(Mathf.Clamp01(1f - dist / wallMagnetRange));
     }
 
     void FixedUpdate()
@@ -460,17 +814,19 @@ public class BikeController : MonoBehaviour
         if (jumpAirTimer > 0f) jumpAirTimer = Mathf.Max(0f, jumpAirTimer - dt);
         if (wallContactTimer > 0f) wallContactTimer = Mathf.Max(0f, wallContactTimer - dt);
         if (wallBounceCooldownTimer > 0f) wallBounceCooldownTimer = Mathf.Max(0f, wallBounceCooldownTimer - dt);
-        if (!wallJumpReady)
-        {
-            if (wallContactTimer <= 0f)
-            {
-                wallDetachTimer += dt;
-                if (wallDetachTimer >= wallDetachResetTime) wallJumpReady = true;
-            }
-            else wallDetachTimer = 0f;
-        }
         SampleGround();
         TrackSafePosition(dt);
+        DecayPedalGrip(dt);
+
+        // Przyklejenie do ściany: kontakt w locie (zapisany po poprzednim kroku fizyki) i nie zaraz po wall-jumpie.
+        if (!onWall && airborne && !fallen && !controlLocked && wallBounceCooldownTimer <= 0f && Time.fixedTime - lastWallContact <= dt * 1.5f)
+            AttachToWall();
+        WallAssist(dt);
+        if (onWall)
+        {
+            WallRide(dt);
+            return;
+        }
 
         // Kolizje: jeśli fizyka wyhamowała ruch wzdłuż kierunku jazdy, przejmujemy tę prędkość.
         Vector3 vel = rb.linearVelocity;
@@ -582,8 +938,8 @@ public class BikeController : MonoBehaviour
             coyoteTimer = coyoteTime;
             airJumpsLeft = maxAirJumps;
             wallContactTimer = 0f;
-            wallJumpReady = true;
-            wallDetachTimer = 0f;
+            onWall = false;
+            airPush = Vector3.zero;
         }
         else
         {
@@ -621,27 +977,11 @@ public class BikeController : MonoBehaviour
             if (fallen) { Move(dt); return; }
         }
 
-        if (jumpBufferTimer > 0f && airborne && wallJumpReady && wallContactTimer > 0f && wallBounceCooldownTimer <= 0f)
+        if (jumpBufferTimer > 0f && airborne && wallContactTimer > 0f && wallBounceCooldownTimer <= 0f)
         {
-            // Wall-jump: bez obracania yaw i bez odpychania od ściany – tylko wybicie w górę i zachowanie pędu wzdłuż ściany.
-            float quality = 1f - Mathf.Clamp01(wallApproachAngle / Mathf.Max(1f, wallBounceMaxAngle));
-            float speedFactor = Mathf.Lerp(0.75f, 1.05f, quality);
-            speed = Mathf.Clamp(Mathf.Max(speed, preWallSpeed * speedFactor) + wallBounceSpeedBoost * quality, 0f, maxSpeed);
-            jumpBufferTimer = 0f;
-            jumpCooldownTimer = jumpCooldown;
-            wallBounceCooldownTimer = 0.25f;
-            wallContactTimer = 0f;
-            wallJumpReady = false;
-            wallDetachTimer = 0f;
-            jumpAirTimer = 0.12f;
-            pendingJumpVelY = wallBounceUpSpeed * Mathf.Lerp(0.5f, 1f, quality);
-            jumpPitch = jumpPitchKick;
-            airJumpsLeft = maxAirJumps;
-            climbing = false;
-            wasClimbing = false;
-            hovering = true;
-            airborne = true;
-            Logged?.Invoke($"wall_jump ang={wallApproachAngle:0}deg q={quality:0.00} v={speed * 3.6f:0.0}km/h");
+            // Skok chwilę po zjechaniu z końca ściany (coyote): jak wall-jump, z bieżącym pędem.
+            Vector3 fwd = Quaternion.Euler(0f, yaw, 0f) * Vector3.forward;
+            WallJump(fwd * Mathf.Max(speed, preWallSpeed) + Vector3.up * Mathf.Max(0f, rb.linearVelocity.y));
         }
         else if (jumpBufferTimer > 0f && jumpCooldownTimer <= 0f)
         {
@@ -727,10 +1067,19 @@ public class BikeController : MonoBehaviour
         Vector3 dir = onGround ? groundTangent : forward;
         if (climbing) dir = forward * Mathf.Sqrt(1f - climbPitchSin * climbPitchSin) + Vector3.up * climbPitchSin;
         Vector3 v = dir * speed;
+        if (!onGround)
+        {
+            // Boczne odbicie od ściany: zostaje w locie i zanika powoli; na ścianie nie wciska w nią.
+            airPush *= Mathf.Exp(-wallPushAirDrag * dt);
+            v += airPush + magnetVel;
+        }
         if (!onGround && wallContactTimer > 0f)
         {
+            // Chwilę po zjechaniu z końca ściany nie wciskamy roweru z powrotem w jej płaszczyznę.
             float intoWall = Vector3.Dot(v, wallNormal);
             if (intoWall < 0f) v -= wallNormal * intoWall;
+            float pushInto = Vector3.Dot(airPush, wallNormal);
+            if (pushInto < 0f) airPush -= wallNormal * pushInto;
         }
         if (pendingJumpVelY > 0f)
         {
@@ -777,8 +1126,10 @@ public class BikeController : MonoBehaviour
         reverseHeld = false;
         jumpBufferTimer = jumpCooldownTimer = jumpAirTimer = coyoteTimer = 0f;
         wallContactTimer = wallBounceCooldownTimer = 0f;
-        wallJumpReady = true;
-        wallDetachTimer = 0f;
+        onWall = false;
+        airPush = Vector3.zero;
+        wallAhead = false;
+        magnetVel = Vector3.zero;
         airJumpsLeft = 0;
         airborne = false;
         pendingJumpVelY = 0f;
@@ -866,6 +1217,11 @@ public class BikeController : MonoBehaviour
         {
             float targetLean = Mathf.Atan(speed * yawRate / 9.81f) * Mathf.Rad2Deg;
             if (sliding) targetLean += slideSide * slideExtraLean;
+            // Jazda po ścianie (i chwila coyote po oderwaniu): rower z kamerą przechyla się od ściany, płynnie (wygładzanie
+            // poniżej), a po odbiciu wraca do pionu tym samym wygładzaniem.
+            if (wallContactTimer > 0f || onWall) targetLean = wallSide * wallTiltAngle;
+            // Asysta: przechył narasta już w podejściu – im bliżej kontaktu, tym bliżej pełnego przechyłu od ściany.
+            else if (wallAhead) targetLean = Mathf.Lerp(targetLean, aheadSide * wallTiltAngle, aheadFactor);
             targetLean = Mathf.Clamp(targetLean, -(maxLean + slideExtraLean), maxLean + slideExtraLean);
             lean = Mathf.Lerp(lean, targetLean, 1f - Mathf.Exp(-leanSharpness * dt));
         }
@@ -919,7 +1275,9 @@ public class BikeController : MonoBehaviour
             float targetFov = baseFov + (fallen ? 0f : speedFovBoost * Mathf.Clamp01(Speed / Mathf.Max(1f, fovMaxSpeed)));
             viewCamera.fieldOfView = Mathf.Lerp(viewCamera.fieldOfView, targetFov, 1f - Mathf.Exp(-5f * dt));
         }
-        float pitch = (fallKind == FallKind.Slip ? 0f : maxPitch * pitchAmt) + slopePitch + (fallen ? 0f : jumpPitch);
+        // Jazda po ścianie: kamera lekko unosi się / opuszcza za torem jazdy (ujemny pitch = w górę).
+        wallViewPitchSmooth = Mathf.Lerp(wallViewPitchSmooth, onWall ? wallPitch * wallViewPitch : 0f, 1f - Mathf.Exp(-6f * dt));
+        float pitch = (fallKind == FallKind.Slip ? 0f : maxPitch * pitchAmt) + slopePitch + (fallen ? 0f : jumpPitch) - wallViewPitchSmooth;
         float tilt = Mathf.Lerp(lean, fallSide * fallRoll, rollAmt);
 
         // Dodatni lean = w prawo = ujemny obrót wokół osi Z (układ lewoskrętny Unity).
@@ -987,8 +1345,11 @@ public class BikeController : MonoBehaviour
         Braking = false;
         jumpBufferTimer = jumpCooldownTimer = jumpAirTimer = coyoteTimer = 0f;
         wallContactTimer = wallBounceCooldownTimer = 0f;
-        wallJumpReady = true;
-        wallDetachTimer = 0f;
+        onWall = false;
+        airPush = Vector3.zero;
+        wallAhead = false;
+        magnetVel = Vector3.zero;
+        lastWallContact = -1f;
         airJumpsLeft = maxAirJumps;
         airborne = false;
         pendingJumpVelY = 0f;

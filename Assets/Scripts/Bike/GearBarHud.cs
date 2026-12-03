@@ -55,7 +55,7 @@ public class GearBarHud : MonoBehaviour
     {
         if (pedals == null || Event.current.type != EventType.Repaint) return;
         int n = pedals.GearCount;
-        if (n <= 0 || HudDraw.Hidden(bike)) return;
+        if (n <= 0 || !GameSettings.GearsEnabled || HudDraw.Hidden(bike)) return;
         GUI.depth = 10;
         EnsureTexture();
 
