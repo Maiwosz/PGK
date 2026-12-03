@@ -5,11 +5,8 @@ using UnityEngine.InputSystem;
 /// Rdzeń pedałowania na obiekcie roweru (wspólny dla wszystkich trybów sterowania):
 ///  - biegi: 3 x 7 kombinacji ustawionych w jednej kolejności od najlżejszej do najcięższej, wydajność biegu przy prędkości,
 ///  - model napędu: moment na korbie maleje z kadencją, siła = moment / (przełożenie * promień koła),
-///  - wytrzymałość (stamina), wybieg napędu po skoku, obrót korby i pedałów (obiekt Crank to tylko wizualizacja),
+///  - wytrzymałość (stamina), pasek NITRO ładowany jazdą/skokami, wybieg napędu po skoku, obrót korby i pedałów,
 ///  - wspólny stan skoku (noga, postęp, siła), który zapisuje aktywny tryb.
-/// Samo "jak się pedałuje" (rytm albo przytrzymanie) robi tryb – osobny komponent dziedziczący po <see cref="PedalingMode"/>
-/// (RhythmPedaling, HoldPedaling). Aktywny tryb wskazuje pole Mode; zmiana w inspektorze działa od razu, także w Play.
-/// Każdy tryb jest samowystarczalny, więc można go usunąć razem z jego HUD, nie ruszając rdzenia.
 /// </summary>
 public class PedalDrive : MonoBehaviour
 {
@@ -43,7 +40,9 @@ public class PedalDrive : MonoBehaviour
     [SerializeField] float drivetrainEfficiency = 0.97f;
     [Tooltip("Dolna granica prędkości używana do obliczeń przy ruszaniu (m/s).")]
     [SerializeField] float minEffectiveSpeed = 1.5f;
+    [Tooltip("Minimalny czas trwania skoku (s).")]
     [SerializeField] float minStrokeTime = 0.07f;
+    [Tooltip("Maksymalny czas trwania skoku (s).")]
     [SerializeField] float maxStrokeTime = 1.6f;
 
     [Header("Optimum biegu")]
@@ -63,6 +62,22 @@ public class PedalDrive : MonoBehaviour
     [Tooltip("Mnożnik szybkości pedałowania (i siły) przy pustej staminie.")]
     [SerializeField, Range(0.1f, 1f)] float minPedalSpeedFactor = 0.35f;
 
+    [Header("NITRO (ładowanie skokami i dobrą jazdą)")]
+    [Tooltip("Ile Nitro (0..1) wpada na sekundę dobrego pedałowania (gdy seria trwa i napęd działa).")]
+    [SerializeField] float nitroGainPerSecGoodPedaling = 0.09f;
+    [Tooltip("Dodatkowe Nitro (0..1) za trafienie Perfect.")]
+    [SerializeField] float nitroGainPerfectHit = 0.04f;
+    [Tooltip("Dodatkowe Nitro (0..1) za trafienie Good / Start.")]
+    [SerializeField] float nitroGainGoodHit = 0.02f;
+    [Tooltip("Nitro (0..1) za zwykły skok lub skok w powietrzu.")]
+    [SerializeField] float nitroGainJump = 0.12f;
+    [Tooltip("Nitro (0..1) za wall-jump.")]
+    [SerializeField] float nitroGainWallJump = 0.22f;
+    [Tooltip("Nitro (0..1) za czyste lądowanie na zjeździe.")]
+    [SerializeField] float nitroGainDownhillLand = 0.16f;
+    [Tooltip("Ile Nitro (0..1) na sekundę zużywa trzymanie klawisza Nitro.")]
+    [SerializeField] float nitroDrainPerSec = 0.28f;
+
     [Header("Płynność napędu")]
     [Tooltip("Wybieg napędu: po ukończonym skoku napęd nie urywa się, tylko zanika w tym czasie (s). 0 = wyłączony.")]
     [SerializeField] float tailTime = 0.10f;
@@ -81,12 +96,43 @@ public class PedalDrive : MonoBehaviour
     float angle;
     float tailLevel;               // poziom wybiegu napędu (w jednostkach profilu siły), zanika wykładniczo
     float stamina = 1f;
+    float nitro;                   // 0..1 (startuje na 0, ładuje się jazdą i skokami)
     float lastEffortTime = float.NegativeInfinity;
     int frontIndex;
     int rearIndex;
     int[] order;                   // kombinacje biegów (tarcza * 100 + zębatka) posortowane od najlżejszej do najcięższej
     int gearPos;
     PedalingMode appliedMode;
+    BikeController hookedBike;
+
+    /// <summary>Aktualny poziom Nitro 0..1.</summary>
+    public float Nitro => nitro;
+    public bool HasNitro => nitro > 0.001f;
+
+    /// <summary>Dodaje Nitro (0..1) i loguje zdarzenie.</summary>
+    public void AddNitro(float amount, string reason = null)
+    {
+        if (amount <= 0f) return;
+        float before = nitro;
+        nitro = Mathf.Clamp01(nitro + amount);
+        if (!string.IsNullOrEmpty(reason) && nitro > before + 0.0005f)
+            Log($"nitro+{nitro - before:0.00} ({reason}) -> {nitro * 100f:0}%");
+    }
+
+    /// <summary>Zużywa Nitro na czas dt. Zwraca faktycznie wykorzystany ułamek czasu (0..dt).</summary>
+    public float ConsumeNitroForTime(float dt)
+    {
+        if (dt <= 0f || nitro <= 0.0001f || nitroDrainPerSec <= 0.0001f) return 0f;
+        float needed = nitroDrainPerSec * dt;
+        if (nitro >= needed)
+        {
+            nitro = Mathf.Max(0f, nitro - needed);
+            return dt;
+        }
+        float actualDt = nitro / nitroDrainPerSec;
+        nitro = 0f;
+        return actualDt;
+    }
 
     /// <summary>Aktywny tryb pedałowania.</summary>
     public PedalingMode Mode => mode;
@@ -133,6 +179,10 @@ public class PedalDrive : MonoBehaviour
         LastJudgedFoot = foot;
         LastJudgementTime = Time.time;
         LastError = error;
+
+        if (judgement == Judgement.Perfect) AddNitro(nitroGainPerfectHit, "perfect");
+        else if (judgement == Judgement.Good || judgement == Judgement.Start) AddNitro(nitroGainGoodHit, judgement == Judgement.Start ? "start" : "good");
+
         Log($"judge_{judgement.ToString().ToLowerInvariant()} {(foot == Foot.Left ? "L" : "R")} err={error * 1000f:+0;-0;0}ms x{multiplier:0.00}");
         Judged?.Invoke(foot, judgement, error, multiplier);
     }
@@ -183,7 +233,6 @@ public class PedalDrive : MonoBehaviour
     {
         get
         {
-            // Moc ~ 4x(1-x), x = omega / omegaMax; 4x(1-x) >= s  =>  x = 0.5 ± sqrt(1 - s) / 2
             float half = Mathf.Sqrt(1f - sweetPowerFraction) * 0.5f;
             return new Vector2((0.5f - half) * MaxCadenceRpm, (0.5f + half) * MaxCadenceRpm);
         }
@@ -203,9 +252,28 @@ public class PedalDrive : MonoBehaviour
         return 4f * x * (1f - x);
     }
 
+    void HookBikeEvents()
+    {
+        if (hookedBike != null) return;
+        hookedBike = GetComponent<BikeController>();
+        if (hookedBike != null) hookedBike.Logged += OnBikeLogged;
+    }
+
+    void OnBikeLogged(string msg)
+    {
+        if (string.IsNullOrEmpty(msg)) return;
+        if (msg.StartsWith("wall_jump")) AddNitro(nitroGainWallJump, "wall_jump");
+        else if (msg.StartsWith("air_jump") || msg.StartsWith("jump ")) AddNitro(nitroGainJump, "jump");
+        else if (msg.StartsWith("land_boost")) AddNitro(nitroGainDownhillLand, "downhill_land");
+    }
+
+    void OnDestroy()
+    {
+        if (hookedBike != null) hookedBike.Logged -= OnBikeLogged;
+    }
+
     void Awake()
     {
-        // Wszystkie kombinacje tarcza x zębatka w jednej kolejności od najlżejszej do najcięższej.
         var codes = new System.Collections.Generic.List<int>();
         for (int f = 0; f < chainrings.Length; f++)
             for (int r = 0; r < cogs.Length; r++)
@@ -214,14 +282,11 @@ public class PedalDrive : MonoBehaviour
         order = PickGears(codes, Mathf.Clamp(gearCount, 2, codes.Count));
         SelectStartGear();
         if (mode == null) mode = GetComponent<PedalingMode>();
-        var chosen = GameSettings.ChosenMode(this);     // wybór gracza z menu ma pierwszeństwo przed inspektorem
+        var chosen = GameSettings.ChosenMode(this);
         if (chosen != null) mode = chosen;
+        HookBikeEvents();
     }
 
-    /// <summary>
-    /// Z posortowanych kombinacji wybiera count biegów: skrajne (najlżejszy i najcięższy) plus pośrednie o przełożeniach
-    /// rozłożonych równomiernie w skali logarytmicznej (każdy bieg zmienia kadencję o podobny ułamek), bez powtórzeń.
-    /// </summary>
     int[] PickGears(System.Collections.Generic.List<int> sorted, int count)
     {
         float Ratio(int code) => (float)chainrings[code / 100] / cogs[code % 100];
@@ -234,7 +299,6 @@ public class PedalDrive : MonoBehaviour
             float target = lo + (hi - lo) * i / (count - 1);
             int best = -1;
             float bestDist = float.MaxValue;
-            // Szukamy najbliższej kombinacji, zostawiając miejsce na pozostałe biegi (bez powtórzeń).
             int last = sorted.Count - (count - i);
             for (int k = from; k <= last; k++)
             {
@@ -247,7 +311,6 @@ public class PedalDrive : MonoBehaviour
         return picked.ToArray();
     }
 
-    /// <summary>Ustawia bieg o największej wydajności przy prędkości startowej.</summary>
     void SelectStartGear()
     {
         if (order == null) return;
@@ -268,7 +331,6 @@ public class PedalDrive : MonoBehaviour
         rearIndex = order[gearPos] % 100;
     }
 
-    /// <summary>Zmiana biegu o jedno miejsce: +1 cięższy, -1 lżejszy.</summary>
     public void Shift(int direction)
     {
         int before = gearPos;
@@ -279,21 +341,13 @@ public class PedalDrive : MonoBehaviour
 
     // ---- stamina
 
-    /// <summary>Stamina 0..1.</summary>
     public float Stamina => stamina;
-    /// <summary>Zmiana staminy na sekundę w tej chwili.</summary>
     public float StaminaTrend { get; private set; }
-    /// <summary>Mnożnik szybkości pedałowania i siły: 1 przy dobrej staminie, mniej, gdy się zmęczysz.</summary>
     public float PedalSpeedFactor =>
         Mathf.Lerp(minPedalSpeedFactor, 1f, Mathf.Clamp01(stamina / penaltyStartStamina));
 
-    /// <summary>Zmienia staminę (ujemne = koszt błędu, dodatnie = nagroda).</summary>
     public void AddStamina(float delta) => stamina = Mathf.Clamp01(stamina + delta);
 
-    /// <summary>
-    /// Stamina zależy tylko od jakości pedałowania: błędy kosztują siły (tryb wywołuje AddStamina), seria dobrych trafień
-    /// pozwala odpoczywać, a bez pedałowania regenerujesz się powoli. Bieg wpływa wyłącznie na moc napędu.
-    /// </summary>
     void UpdateStamina(float dt)
     {
         if (Pushing || Engaged)
@@ -305,53 +359,45 @@ public class PedalDrive : MonoBehaviour
 
         StaminaTrend = trend;
         stamina = Mathf.Clamp01(stamina + trend * dt);
+
+        // Dobra jazda / pedałowanie w serii ładuje pasek Nitro
+        if (Engaged && (Pushing || tailLevel > 0.05f) && HitStreak >= 1 && Speed > 1f)
+        {
+            float streakBoost = Mathf.Clamp(1f + HitStreak * 0.08f, 1f, 1.8f);
+            AddNitro(nitroGainPerSecGoodPedaling * streakBoost * dt);
+        }
     }
 
     // ---- tempo i napęd
 
-    /// <summary>Szybkość postępu skoku (skoki/s) – wynika z prędkości roweru, biegu i tempa trybu.</summary>
     public float StrokeRate(float v)
     {
         float tempo = mode != null ? mode.TempoScale : 1f;
         return Mathf.Clamp(CrankOmega(v) / Mathf.PI * tempo, 1f / maxStrokeTime, 1f / minStrokeTime) * PedalSpeedFactor;
     }
 
-    /// <summary>Ile trwa jeden skok pedału (s) przy danej prędkości i obecnym biegu (z karą za zmęczenie).</summary>
     public float StrokeTime(float v) => 1f / StrokeRate(v);
 
-    /// <summary>Przyspieszenie (m/s^2) od nogi na pedale w tej chwili; 0 gdy nikt nie pcha.</summary>
     public float GetDriveAcceleration(float speed)
     {
-        // Siła skoku wynika z jego profilu i oceny trafienia; po końcu skoku napęd jeszcze chwilę zanika (wybieg).
         float level = (Pushing ? ProfileAt(Progress) * Quality : 0f) + tailLevel;
         if (level <= 0f) return 0f;
-        // Zmęczony rowerzysta kręci wolniej i słabiej; skok trwa dłużej, ale za jednostkę czasu daje mniej.
         return DriveAccelerationAt(GearRatio, speed) * level * PedalSpeedFactor;
     }
 
-    /// <summary>
-    /// Siła na pedale rośnie od zera na szczycie, osiąga maksimum w połowie skoku i znów spada
-    /// (średnia po całym skoku = 1).
-    /// </summary>
     public static float ProfileAt(float p) => Mathf.Sin(Mathf.PI * Mathf.Clamp01(p)) * (Mathf.PI * 0.5f);
 
-    /// <summary>Uruchamia wybieg napędu po ukończonym skoku (nie zmniejsza już trwającego wybiegu); level = poziom wybiegu.</summary>
     public void StartTail(float level)
     {
         if (tailTime <= 0f || level <= tailLevel) return;
         tailLevel = level;
     }
 
-    /// <summary>Poziom wybiegu po zwykłym ukończeniu skoku (tailFloor razy jakość).</summary>
     public float DefaultTailLevel => tailFloor * Quality;
     public float TailFloor => tailFloor;
-    /// <summary>Kasuje wybieg (np. przy starcie nowego skoku).</summary>
     public void ClearTail() => tailLevel = 0f;
-
-    /// <summary>Korba przechodzi do kolejnego pół obrotu (start nowego skoku).</summary>
     public void AdvanceCrank() => crankBase += 180f;
 
-    /// <summary>Przerwanie pedałowania (np. upadek): czyści stan skoku, ale zostawia staminę pomniejszoną o staminaLoss.</summary>
     public void Interrupt(float staminaLoss)
     {
         float keep = stamina;
@@ -370,6 +416,7 @@ public class PedalDrive : MonoBehaviour
         Quality = 1f;
         Pushing = false;
         stamina = 1f;
+        nitro = 0f;
         StaminaTrend = 0f;
         lastEffortTime = float.NegativeInfinity;
         LastJudgement = Judgement.None;
@@ -380,16 +427,14 @@ public class PedalDrive : MonoBehaviour
 
     void Update()
     {
-        if (Time.timeScale == 0f) return;     // pauza (np. okno pomocy): bez klawiszy i bez zmian stanu
+        if (Time.timeScale == 0f) return;
         float dt = Time.deltaTime;
 
         if (mode == null) mode = GetComponent<PedalingMode>();
-        // Zmiana trybu w inspektorze (także w Play): czysty stan, żeby nie został skok z poprzedniego trybu.
         if (mode != appliedMode) { appliedMode = mode; ResetState(); }
 
         if (mode != null) mode.Tick(dt, Keyboard.current);
 
-        // Wybieg napędu zanika wykładniczo.
         if (tailLevel > 0f)
         {
             tailLevel *= Mathf.Exp(-dt / Mathf.Max(0.01f, tailTime));
@@ -400,7 +445,6 @@ public class PedalDrive : MonoBehaviour
         UpdateCrank(dt);
     }
 
-    /// <summary>Korba obraca się o faktyczny postęp skoku; pedały zostają poziomo.</summary>
     void UpdateCrank(float dt)
     {
         float target = crankBase + 180f * Progress;
