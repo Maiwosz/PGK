@@ -3,7 +3,7 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 
 /// <summary>Akcje z przypisywalnymi klawiszami (klawisze zarezerwowane: Esc – menu, F1 – pomoc, F9 – debug).</summary>
-public enum GameAction { PedalLeft, PedalRight, GearHeavier, GearLighter, Brake, Reverse, Restart, Jump }
+public enum GameAction { PedalLeft, PedalRight, GearHeavier, GearLighter, Brake, Reverse, Restart, Jump, Dash }
 
 /// <summary>
 /// Ustawienia gracza zapisywane w PlayerPrefs: głośności, wybrany tryb pedałowania i przypisanie klawiszy.
@@ -18,7 +18,7 @@ public static class GameSettings
     static readonly float[] VolumeDefaults = { 0.8f, 0.8f, 0.8f, 0.6f, 0.9f };
     static readonly float[] volumes = new float[5];
 
-    static readonly Key[] KeyDefaults = { Key.A, Key.D, Key.LeftShift, Key.LeftCtrl, Key.LeftAlt, Key.S, Key.R, Key.Space };
+    static readonly Key[] KeyDefaults = { Key.A, Key.D, Key.E, Key.Q, Key.LeftAlt, Key.S, Key.R, Key.Space, Key.LeftShift };
     static readonly Key[] keys = new Key[KeyDefaults.Length];
     const string KeyPrefix = "key_";
     const string ModeKey = "pedal_mode";
@@ -142,6 +142,7 @@ public static class GameSettings
             case GameAction.Brake: return "Hamulec";
             case GameAction.Reverse: return "Cofanie";
             case GameAction.Jump: return "Skok / wstawanie";
+            case GameAction.Dash: return "Dash";
             default: return "Restart misji";
         }
     }

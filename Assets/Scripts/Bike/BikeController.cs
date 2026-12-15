@@ -44,13 +44,15 @@ public class BikeController : MonoBehaviour
     [Tooltip("Prędkość obrotu roweru w locie (stopnie/s) przy pełnym skręcie kierownicy.")]
     [SerializeField] float airYawSpeed = 110f;
 
-    [Header("NITRO (przytrzymaj klawisz)")]
-    [Tooltip("Klawisz aktywujący Nitro po przytrzymaniu (domyślnie E).")]
-    [SerializeField] Key nitroKey = Key.E;
-    [Tooltip("Dodatkowe przyspieszenie do przodu (m/s^2) podczas trzymania Nitro.")]
-    [SerializeField] float nitroAcceleration = 5.5f;
-    [Tooltip("Maksymalna prędkość (m/s) osiągana z aktywnym Nitro.")]
-    [SerializeField] float nitroMaxSpeed = 27f;
+    [Header("Dash (pełny pasek = jeden zryw)")]
+    [Tooltip("Prędkość (m/s) podczas dasha. Gdy jedziemy już szybciej, dash jej nie obniża.")]
+    [SerializeField] float dashVelocity = 28f;
+    [Tooltip("Ile trwa dash (s). W powietrzu i na ścianie na ten czas nie działa grawitacja.")]
+    [SerializeField] float dashTime = 0.22f;
+    [Tooltip("Ile prędkości (m/s) ponad tę sprzed dasha zostaje po jego zakończeniu.")]
+    [SerializeField] float dashExitBoost = 5f;
+    [Tooltip("Dodatkowe poszerzenie pola widzenia (stopnie) podczas dasha.")]
+    [SerializeField] float dashFovKick = 14f;
 
     [Header("Parkour – jazda po ścianie (wallride) i wall-jump")]
     [Tooltip("Maksymalny kąt natarcia na ścianę (stopnie), przy którym rower wjeżdża na ścianę; powyżej = normalne zderzenie.")]
@@ -251,8 +253,11 @@ public class BikeController : MonoBehaviour
     bool hasSafe;
     float startYaw;
     bool reverseHeld;
-    bool nitroHeld;
-    bool nitroActive;
+    float dashBufferTimer;     // wciśnięcie dasha czeka chwilę na krok fizyki
+    float dashTimer;           // > 0: trwa dash
+    float dashSpeed;           // prędkość w trakcie dasha
+    float dashExitSpeed;       // prędkość po dashu
+    bool dashStarted;          // pierwszy krok dasha: fizyka ma jeszcze starą prędkość, to nie zderzenie
     bool controlLocked;
     float jumpBufferTimer;
     float jumpCooldownTimer;
@@ -324,8 +329,7 @@ public class BikeController : MonoBehaviour
     public float YawRate => yawRate;
     public float Lean => lean;
     public bool Braking { get; private set; }
-    public bool NitroActive => nitroActive;
-    public float NitroAmount => pedals != null ? pedals.Nitro : 0f;
+    public bool Dashing => dashTimer > 0f;
     public bool Airborne => airborne;
     public int AirJumpsLeft => airJumpsLeft;
 
@@ -335,7 +339,7 @@ public class BikeController : MonoBehaviour
         set
         {
             controlLocked = value;
-            if (value) { Braking = reverseHeld = nitroHeld = nitroActive = false; jumpBufferTimer = 0f; }
+            if (value) { Braking = reverseHeld = false; jumpBufferTimer = dashBufferTimer = dashTimer = 0f; }
             if (pedals != null) pedals.enabled = !value && !fallen;
             if (steering != null) { if (value) steering.ResetSteering(); steering.enabled = !value && !fallen; }
         }
@@ -353,7 +357,6 @@ public class BikeController : MonoBehaviour
 
     public event System.Action<string> Logged;
     public event System.Action RestartRequested;
-    public bool HasPedaled { get; private set; }
 
     /// <summary>Przyczepność do ściany z jakości pedałowania 0..1 (płynna średnia ostatnich ocen).</summary>
     public float PedalGrip => pedalGrip;
@@ -362,7 +365,6 @@ public class BikeController : MonoBehaviour
 
     void OnPedalJudged(PedalDrive.Foot foot, PedalDrive.Judgement judgement, float error, float multiplier)
     {
-        if (judgement == PedalDrive.Judgement.Start) HasPedaled = true;
         float score;
         switch (judgement)
         {
@@ -631,6 +633,8 @@ public class BikeController : MonoBehaviour
         float brake = Braking && wallSpeed > 0f ? brakeDeceleration : 0f;
         wallSpeed += (drive - brake - 9.81f * wallGravityScale * sinP - wallFriction - airDrag * wallSpeed * wallSpeed) * dt;
         wallSpeed = Mathf.Clamp(wallSpeed, 0f, maxSpeed);
+        // Dash na ścianie: zryw wzdłuż toru (także pod górę), bez grawitacji i opadania.
+        if (dashTimer > 0f) { wallSpeed = dashSpeed; wallSlideFall = 0f; }
 
         // Opadanie zależy od pędu: przy wallHoldSpeed i szybciej zero, wolniej rośnie z kwadratem braku prędkości.
         // Wygładzone (bez skoków przy błędzie pedałowania), więc kamera nie szarpie.
@@ -683,6 +687,7 @@ public class BikeController : MonoBehaviour
     /// </summary>
     void WallJump(Vector3 along)
     {
+        if (dashTimer > 0f) { EndDash(); along = along.normalized * Mathf.Min(along.magnitude, dashExitSpeed); }
         Vector3 fwd = Quaternion.Euler(0f, yaw, 0f) * Vector3.forward;
         Vector3 axis = Quaternion.AngleAxis(-lean, fwd) * Vector3.up;     // dodatni lean = przechył w prawo
         Vector3 push = new Vector3(axis.x, 0f, axis.z) * jumpSpeed;
@@ -813,6 +818,9 @@ public class BikeController : MonoBehaviour
         if (wallBounceCooldownTimer > 0f) wallBounceCooldownTimer = Mathf.Max(0f, wallBounceCooldownTimer - dt);
         SampleGround();
         TrackSafePosition(dt);
+        // Dash ładuje się czasem w locie i na ścianie (tylko w ruchu), także na haku.
+        if (pedals != null)
+            pedals.UpdateMovementCharge(dt, airborne && !onWall && !fallen, onWall && !fallen, rb.linearVelocity.magnitude);
 
         if (externalVelocity.HasValue && !fallen && !controlLocked)
         {
@@ -820,10 +828,13 @@ public class BikeController : MonoBehaviour
             if (onWall) { onWall = false; wallContactTimer = 0f; }
             wallAhead = false;
             magnetVel = Vector3.zero;
+            if (dashTimer > 0f) EndDash();
+            dashBufferTimer = 0f;
             MoveExternal(externalVelocity.Value);
             return;
         }
         DecayPedalGrip(dt);
+        UpdateDash(dt);
 
         // Przyklejenie do ściany: kontakt w locie (zapisany po poprzednim kroku fizyki) i nie zaraz po wall-jumpie.
         if (!onWall && airborne && !fallen && !controlLocked && wallBounceCooldownTimer <= 0f && Time.fixedTime - lastWallContact <= dt * 1.5f)
@@ -860,18 +871,17 @@ public class BikeController : MonoBehaviour
 
         float before = speed;
         bool wallGrace = airborne && (wallContactTimer > 0f || wallBounceCooldownTimer > 0f);
-        if (!wallGrace && !nitroActive)
+        if (!wallGrace && !dashStarted)
         {
             if (speed >= 0f) speed = Mathf.Min(speed, Mathf.Max(0f, actual) + 0.01f);
             else speed = Mathf.Max(speed, Mathf.Min(0f, actual) - 0.01f);
         }
 
-        if (!fallen && !wallGrace && before - speed > crashSpeedLoss)
+        if (!fallen && !wallGrace && !dashStarted && before - speed > crashSpeedLoss)
             Fall(FallKind.Collision, 1f, $"uderzenie, utrata {(before - speed) * 3.6f:0} km/h", before);
 
         if (controlLocked && !fallen)
         {
-            nitroActive = false;
             speed = Mathf.MoveTowards(speed, 0f, lockedBrakeDeceleration * dt);
             yawRate = 0f;
             gripLoad = 0f;
@@ -881,7 +891,6 @@ public class BikeController : MonoBehaviour
 
         if (fallen)
         {
-            nitroActive = false;
             speed = Mathf.MoveTowards(speed, 0f, slideDeceleration * dt);
             yawRate = 0f;
             gripLoad = 0f;
@@ -892,24 +901,15 @@ public class BikeController : MonoBehaviour
         float drive = pedals != null ? pedals.GetDriveAcceleration(Mathf.Max(0f, speed)) : 0f;
         float brake = Braking ? brakeDeceleration : 0f;
 
-        // NITRO: działa tylko przy trzymaniu klawisza i dopóki pasek Nitro > 0
-        nitroActive = false;
-        float nitroAccel = 0f;
-        if (nitroHeld && !Braking && speed >= 0f && pedals != null && pedals.HasNitro)
+        if (dashTimer > 0f)
         {
-            float usedDt = pedals.ConsumeNitroForTime(dt);
-            if (usedDt > 0f)
-            {
-                nitroActive = true;
-                nitroAccel = nitroAcceleration * (usedDt / dt);
-            }
+            speed = dashSpeed;   // dash nadpisuje napęd, opory i hamulec
         }
-
-        if (reverseHeld && speed <= reverseEngageSpeed && drive <= 0.01f && !nitroActive)
+        else if (reverseHeld && speed <= reverseEngageSpeed && drive <= 0.01f)
         {
             speed = Mathf.Max(speed - reverseAcceleration * dt, -maxReverseSpeed);
         }
-        else if (speed < 0f && !nitroActive)
+        else if (speed < 0f)
         {
             float pull = Mathf.Max(0f, -(drive + slopeAccel));
             float resist = brake + Mathf.Max(rollingResistance, reverseDrag - pull);
@@ -919,14 +919,13 @@ public class BikeController : MonoBehaviour
         else
         {
             float decel = rollingResistance + airDrag * speed * speed + brake + (sliding ? slideDrag : 0f);
-            float next = speed + (drive + nitroAccel - decel + slopeAccel) * dt;
-            float cap = nitroActive ? Mathf.Max(maxSpeed, nitroMaxSpeed) : maxSpeed;
+            float next = speed + (drive - decel + slopeAccel) * dt;
 
-            float pull = Mathf.Max(0f, -(drive + nitroAccel + slopeAccel));
+            float pull = Mathf.Max(0f, -(drive + slopeAccel));
             if (next < 0f && pull > rollingResistance + brake + standstillHold)
                 speed = Mathf.Max(next, -maxRollBackSpeed);
             else
-                speed = Mathf.Clamp(next, 0f, cap);
+                speed = Mathf.Clamp(next, 0f, maxSpeed);
         }
 
         bool onGroundNow = grounded && !hovering && jumpAirTimer <= 0f;
@@ -996,6 +995,7 @@ public class BikeController : MonoBehaviour
             bool airJump = !groundJump && airJumpsLeft > 0;
             if (groundJump || airJump)
             {
+                if (dashTimer > 0f) EndDash();
                 jumpBufferTimer = 0f;
                 jumpCooldownTimer = jumpCooldown;
                 jumpAirTimer = 0.12f;
@@ -1064,7 +1064,9 @@ public class BikeController : MonoBehaviour
 
         hovering = jumpAirTimer > 0f || (!climbing && groundGap > (hovering ? hoverExitHeight : hoverEnterHeight));
         bool onGround = grounded && !hovering;
-        rb.useGravity = !onGround;
+        // Dash w powietrzu leci prosto: bez grawitacji i bez opadania (skok w tym kroku ma pierwszeństwo).
+        bool airDash = !onGround && dashTimer > 0f;
+        rb.useGravity = !onGround && !airDash;
         Vector3 dir = onGround ? groundTangent : forward;
         if (climbing) dir = forward * Mathf.Sqrt(1f - climbPitchSin * climbPitchSin) + Vector3.up * climbPitchSin;
         Vector3 v = dir * speed;
@@ -1082,6 +1084,7 @@ public class BikeController : MonoBehaviour
             float pushInto = Vector3.Dot(airPush, wallNormal);
             if (pushInto < 0f) airPush -= wallNormal * pushInto;
         }
+        if (airDash && pendingJumpVelY <= 0f) v.y = 0f;
         if (pendingJumpVelY > 0f)
         {
             v.y = pendingJumpVelY;
@@ -1191,6 +1194,40 @@ public class BikeController : MonoBehaviour
         if (airborne) lastAirVelY = v.y;
     }
 
+    /// <summary>
+    /// Dash: pełny pasek daje jeden gwałtowny zryw w kierunku jazdy – na ziemi, w powietrzu i na ścianie.
+    /// </summary>
+    void UpdateDash(float dt)
+    {
+        dashStarted = false;
+        if (dashTimer > 0f)
+        {
+            dashTimer -= dt;
+            if (dashTimer <= 0f) EndDash();
+        }
+        if (dashBufferTimer <= 0f) return;
+        dashBufferTimer -= dt;
+        if (dashTimer > 0f || fallen || controlLocked || pedals == null || !pedals.TryUseDash()) return;
+
+        dashBufferTimer = 0f;
+        float current = Mathf.Max(0f, onWall ? wallSpeed : speed);
+        dashSpeed = Mathf.Max(dashVelocity, current);
+        dashExitSpeed = Mathf.Min(maxSpeed, current + dashExitBoost);
+        dashTimer = dashTime;
+        dashStarted = true;
+        speed = dashSpeed;
+        if (onWall) wallSpeed = dashSpeed;
+        airPush = Vector3.zero;   // zryw idzie prosto tam, gdzie patrzymy
+        Logged?.Invoke($"dash_start v={current * 3.6f:0.0}km/h {(onWall ? "wall" : airborne ? "air" : "ground")}");
+    }
+
+    void EndDash()
+    {
+        dashTimer = 0f;
+        speed = Mathf.Min(speed, dashExitSpeed);
+        wallSpeed = Mathf.Min(wallSpeed, dashExitSpeed);
+    }
+
     void Fall(FallKind kind, float side, string description, float atSpeed)
     {
         if (kind != FallKind.Slip)
@@ -1214,7 +1251,8 @@ public class BikeController : MonoBehaviour
         gripLoad = 0f;
         sliding = false;
         Braking = false;
-        reverseHeld = nitroHeld = nitroActive = false;
+        reverseHeld = false;
+        dashTimer = dashBufferTimer = 0f;
         jumpBufferTimer = jumpCooldownTimer = jumpAirTimer = coyoteTimer = 0f;
         wallContactTimer = wallBounceCooldownTimer = 0f;
         onWall = false;
@@ -1259,7 +1297,6 @@ public class BikeController : MonoBehaviour
 
         var kb = Keyboard.current;
         reverseHeld = !fallen && !controlLocked && GameSettings.IsPressed(kb, GameAction.Reverse);
-        nitroHeld = !fallen && !controlLocked && kb != null && kb[nitroKey].isPressed;
 
         if (fallen)
         {
@@ -1277,6 +1314,7 @@ public class BikeController : MonoBehaviour
         {
             Braking = GameSettings.IsPressed(kb, GameAction.Brake);
             if (GameSettings.WasPressed(kb, GameAction.Jump)) jumpBufferTimer = 0.12f;
+            if (GameSettings.WasPressed(kb, GameAction.Dash)) dashBufferTimer = 0.12f;
 
             if (kb != null && pedals != null)
             {
@@ -1351,7 +1389,9 @@ public class BikeController : MonoBehaviour
         if (viewCamera != null && baseFov > 1f)
         {
             float targetFov = baseFov + (fallen ? 0f : speedFovBoost * Mathf.Clamp01(Speed / Mathf.Max(1f, fovMaxSpeed)));
-            viewCamera.fieldOfView = Mathf.Lerp(viewCamera.fieldOfView, targetFov, 1f - Mathf.Exp(-5f * dt));
+            // Dash: szybkie, mocne poszerzenie pola widzenia, potem spokojny powrót.
+            if (dashTimer > 0f && !fallen) targetFov += dashFovKick;
+            viewCamera.fieldOfView = Mathf.Lerp(viewCamera.fieldOfView, targetFov, 1f - Mathf.Exp(-(dashTimer > 0f ? 18f : 5f) * dt));
         }
         // Jazda po ścianie: kamera lekko unosi się / opuszcza za torem jazdy (ujemny pitch = w górę).
         wallViewPitchSmooth = Mathf.Lerp(wallViewPitchSmooth, onWall ? wallPitch * wallViewPitch : 0f, 1f - Mathf.Exp(-6f * dt));
@@ -1399,12 +1439,12 @@ public class BikeController : MonoBehaviour
 
     public void ResetBike()
     {
-        HasPedaled = false;
         externalVelocity = null;
         externalTurnRate = 0f;
         SetTether(null);
         speed = 0f;
-        reverseHeld = nitroHeld = nitroActive = false;
+        reverseHeld = false;
+        dashTimer = dashBufferTimer = 0f;
         yaw = startYaw;
         yawRate = 0f;
         lean = 0f;

@@ -3,7 +3,7 @@ using UnityEngine;
 
 /// <summary>
 /// Pociąg jadący po TrackPath: lokomotywa i wagony ustawiane są na ścieżce parami wózków, więc na łukach
-/// i wzniesieniach wagony poprawnie się wychylają. Prędkość = prędkość bazowa (km/h) × modyfikator.
+/// i wzniesieniach wagony poprawnie się wychylają. Rozpędza się do zadanej prędkości maksymalnej (km/h).
 /// Wagony mają kinematyczne kolizje – rower, który w nie wjedzie, ulega wypadkowi.
 /// </summary>
 public class TrainController : MonoBehaviour
@@ -27,10 +27,8 @@ public class TrainController : MonoBehaviour
     [SerializeField] float railHeight = 0.3f;
 
     [Header("Ruch")]
-    [Tooltip("Prędkość pociągu w grze oryginalnej (ok. 90 km/h).")]
-    [SerializeField] float baseSpeedKmh = 90f;
-    [Tooltip("Mnożnik prędkości – do strojenia trudności (1 = jak w oryginale).")]
-    [SerializeField, Range(0.05f, 1.5f)] float speedMultiplier = 0.25f;
+    [Tooltip("Prędkość maksymalna pociągu (km/h) – do strojenia trudności.")]
+    [SerializeField, Min(0f)] float maxSpeedKmh = 50f;
     [SerializeField] float acceleration = 0.3f;
     [Tooltip("Po ilu sekundach od startu pociąg rusza.")]
     [SerializeField] float startDelay = 5f;
@@ -53,12 +51,12 @@ public class TrainController : MonoBehaviour
     public float TimeToStart => Mathf.Max(0f, startDelay - elapsed);
     public float Speed => speed;
     public float SpeedKmh => speed * 3.6f;
-    public float TargetSpeed => baseSpeedKmh / 3.6f * speedMultiplier;
+    public float TargetSpeed => maxSpeedKmh / 3.6f;
     public float TrainLength => (wagonCount + 1) * carLength + wagonCount * gap;
     /// <summary>Dystans czoła pociągu od początku ścieżki (m).</summary>
     public float FrontDistance => frontDistance;
     public float RemainingDistance => path != null ? Mathf.Max(0f, path.Length - frontDistance) : 0f;
-    public float SpeedMultiplier { get => speedMultiplier; set => speedMultiplier = Mathf.Clamp(value, 0.05f, 1.5f); }
+    public float MaxSpeedKmh { get => maxSpeedKmh; set => maxSpeedKmh = Mathf.Max(0f, value); }
 
     void Start()
     {

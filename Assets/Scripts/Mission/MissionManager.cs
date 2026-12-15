@@ -24,6 +24,10 @@ public class MissionManager : MonoBehaviour
     [SerializeField] Gun gun;
     [SerializeField] TrackPath path;
 
+    [Header("Start misji")]
+    [Tooltip("O ile metrów (w poziomie) gracz musi oddalić się od punktu startu, żeby misja ruszyła: do tej pory pociąg stoi, a czas i przegrana nie biegną.")]
+    [SerializeField, Min(0.1f)] float startDistance = 1f;
+
     [Header("Porażka – odległość od pociągu")]
     [Tooltip("Czy gracz przegrywa po oddaleniu się od pociągu (domyślnie wyłączone).")]
     [SerializeField] bool loseOnTooFar = false;
@@ -52,6 +56,9 @@ public class MissionManager : MonoBehaviour
     public Phase CurrentPhase { get; private set; } = Phase.Running;
     /// <summary>Misja czeka na start: pociąg stoi, a czas i warunki przegranej nie biegną, dopóki gracz nie zacznie pedałować.</summary>
     public bool Waiting { get; private set; }
+    /// <summary>Ile metrów od punktu startu trzeba się oddalić, żeby misja ruszyła.</summary>
+    public float StartDistance => startDistance;
+    Vector3 waitOrigin;
     public LossReason Reason { get; private set; }
     public int Attempt => attempt;
     public float MissionTime { get; private set; }
@@ -158,6 +165,7 @@ public class MissionManager : MonoBehaviour
         lastBikePos = bike != null ? bike.transform.position : Vector3.zero;
         AliveGangsters = CountAlive();
         Waiting = true;
+        waitOrigin = lastBikePos;
         if (train != null) train.Waiting = true;
         Speak(introLine, new[] { "David" });
     }
@@ -185,11 +193,14 @@ public class MissionManager : MonoBehaviour
         }
         if (CurrentPhase != Phase.Running) return;
 
-        // Start dopiero od pierwszego skoku pedału: do tej pory pociąg stoi, a czas i przegrana nie biegną.
+        // Start dopiero po oddaleniu się od punktu startu (każdym sposobem: pedały, hak, dash): do tej pory pociąg stoi,
+        // a czas i przegrana nie biegną.
         if (Waiting)
         {
             TrainDistance = train.DistanceTo(bike.transform.position);   // HUD pokazuje odległość już przed startem
-            if (!bike.HasPedaled) return;
+            Vector3 away = bike.transform.position - waitOrigin;
+            away.y = 0f;
+            if (away.sqrMagnitude < startDistance * startDistance) return;
             Waiting = false;
             train.Waiting = false;
             lastBikePos = bike.transform.position;

@@ -1,7 +1,7 @@
 using UnityEngine;
 
 /// <summary>
-/// HUD (IMGUI): prędkość, kierownica, hamulec, pasek NITRO i teksty pomocy. Wskaźniki rytmu, biegów i zmęczenia
+/// HUD (IMGUI): prędkość, kierownica, hamulec, pasek dasha i teksty pomocy. Wskaźniki rytmu, biegów i zmęczenia
 /// są na krawędziach ekranu, w wizji peryferyjnej – patrz RhythmHud.
 /// </summary>
 public class BikeHud : MonoBehaviour
@@ -13,8 +13,8 @@ public class BikeHud : MonoBehaviour
     static readonly Color Gold = new Color(1f, 0.85f, 0.2f);
     static readonly Color Green = new Color(0.35f, 0.85f, 0.4f);
     static readonly Color Dim = new Color(0.55f, 0.55f, 0.55f);
-    static readonly Color NitroColor = new Color(0.2f, 0.85f, 1f);
-    static readonly Color NitroBright = new Color(0.35f, 0.95f, 1f);
+    static readonly Color DashColor = new Color(0.2f, 0.85f, 1f);
+    static readonly Color DashBright = new Color(0.35f, 0.95f, 1f);
 
     GUIStyle text;
     TrainController train;
@@ -55,7 +55,7 @@ public class BikeHud : MonoBehaviour
         }
 
         float gripBottom = DrawGrip(u, y);
-        DrawNitro(u, gripBottom + u * 0.35f);
+        DrawDash(u, gripBottom + u * 0.35f);
     }
 
     /// <summary>Pasek obciążenia przyczepności (zakręt + hamowanie); zwraca dolną współrzędną Y paska (lub wejściowe y, gdy ukryty).</summary>
@@ -79,20 +79,23 @@ public class BikeHud : MonoBehaviour
         return r.yMax;
     }
 
-    /// <summary>Pasek poziomu NITRO (0..100%) ładowanego jazdą i skokami.</summary>
-    void DrawNitro(float u, float y)
+    /// <summary>Pasek dasha (0..100%) ładowanego jazdą i skokami; pełny = jeden zryw.</summary>
+    void DrawDash(float u, float y)
     {
         if (bike.Fallen || pedals == null) return;
-        float n = Mathf.Clamp01(pedals.Nitro);
+        float n = Mathf.Clamp01(pedals.DashCharge);
+        bool ready = pedals.DashReady;
+        bool bright = ready || bike.Dashing;
         var r = new Rect(u * 2.3f, y, u * 9f, u * 0.65f);
         Fill(r, Panel);
-        Fill(new Rect(r.x, r.y, r.width * n, r.height), NitroColor);
-        Frame(r, 1f, Dim);
+        // Pełny pasek pulsuje, żeby było go widać kątem oka.
+        Color full = Color.Lerp(DashColor, Color.white, 0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * 8f));
+        Fill(new Rect(r.x, r.y, r.width * n, r.height), ready ? full : DashColor);
+        Frame(r, ready ? 2f : 1f, ready ? DashBright : Dim);
 
-        string txt = bike.NitroActive ? $"NITRO! {n * 100f:0}%" : $"NITRO {n * 100f:0}%";
+        string txt = bike.Dashing ? "DASH!" : ready ? $"DASH GOTOWY [{GameSettings.KeyName(GameAction.Dash)}]" : $"DASH {n * 100f:0}%";
         Label(new Rect(r.xMax + u * 0.5f, y - u * 0.1f, 600f, u * 0.9f), txt, u * 0.78f,
-            bike.NitroActive ? NitroBright : Dim, TextAnchor.MiddleLeft,
-            bike.NitroActive ? FontStyle.Bold : FontStyle.Normal);
+            bright ? DashBright : Dim, TextAnchor.MiddleLeft, bright ? FontStyle.Bold : FontStyle.Normal);
     }
 
     /// <summary>Ekran leżenia: opis upadku i pasek wstawania (przytrzymaj Spację).</summary>

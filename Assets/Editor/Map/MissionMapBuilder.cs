@@ -536,7 +536,7 @@ public static class MissionMapBuilder
         EnsureFolder(GenDir + "/Meshes/Gta");
         var meshes = new Mesh[models.Length];
         var colMeshes = new Mesh[models.Length];   // kolizja: ściany dwustronne (null = taka sama jak siatka widoczna)
-        int doubledWalls = 0, rampTris = 0, skirtTris = 0;
+        int doubledWalls = 0, rampTris = 0, skirtTris = 0, coplanarLifted = 0;
         AssetDatabase.StartAssetEditing();
         try
         {
@@ -554,6 +554,7 @@ public static class MissionMapBuilder
                     verts[k] = v[vi < md.nv ? vi : 0];
                     idx[k] = k;
                 }
+                if (md.sub != null && md.sub.Length > 0) coplanarLifted += LiftCoplanarGroundTriangles(verts, md.sub);
                 var mesh = new Mesh { name = md.n, indexFormat = verts.Length > 65535 ? UnityEngine.Rendering.IndexFormat.UInt32 : UnityEngine.Rendering.IndexFormat.UInt16 };
                 mesh.vertices = verts;
                 if (md.sub != null && md.sub.Length > 0)
@@ -717,8 +718,56 @@ public static class MissionMapBuilder
 
         // Pod siatkami gruntu GTA teren (heightfield) ma dziury – powierzchnię przejmują siatki.
         ApplyGroundHoles(terrains, meta);
-        Debug.Log($"[MissionMapBuilder] Siatki GTA: modeli {models.Length}, instancji obiekty {counts[0]}, tory {counts[2]}, grunt {counts[3]}, dwustronnych ścian kolizji {doubledWalls}, skosów przy niskich stopniach {rampTris}, spódniczek przy krawędziach płacht {skirtTris}");
+        Debug.Log($"[MissionMapBuilder] Siatki GTA: modeli {models.Length}, instancji obiekty {counts[0]}, tory {counts[2]}, grunt {counts[3]}, dwustronnych ścian kolizji {doubledWalls}, skosów przy niskich stopniach {rampTris}, spódniczek przy krawędziach płacht {skirtTris}, podniesionych współpłaszczyznowych trójkątów gruntu {coplanarLifted}");
         return roots[2];
+    }
+
+    /// <summary>
+    /// Siatki gruntu GTA często mają trawę / chodnik położone na płycie "neutralnej" (klasa 0) w tej samej lub prawie tej samej
+    /// płaszczyźnie – przy rysowaniu powierzchnie walczą o głębię (z-fighting: zielony na zmianę z szarym).
+    /// Trójkąty innych klas, które leżą pionowo mniej niż CoplanarSeparation od trójkąta neutralnego (w rzucie XZ się pokrywają),
+    /// podnosimy o CoplanarLift – wtedy nic nie znika, a trawa / chodnik zawsze wygrywa z płytą pod spodem.
+    /// Trójkąty są posortowane wg klasy (liczności w sub), indeksy zgodne z verts (3 wierzchołki na trójkąt). Zwraca liczbę podniesionych.
+    /// </summary>
+    const float CoplanarSeparation = 0.02f;   // m: bliżej niż tyle = uznajemy za współpłaszczyznowe
+    const float CoplanarLift = 0.01f;         // m: o ile podnosimy (5 cm było widoczne; jeśli 1 cm nie wystarcza – 0,02, jeśli widać – 0,005)
+
+    static int LiftCoplanarGroundTriangles(Vector3[] verts, int[] sub)
+    {
+        int nt = verts.Length / 3, neutral = sub[0], lifted = 0;
+        if (neutral == 0 || neutral == nt) return 0;
+        var lift = new bool[nt];
+        for (int j = neutral; j < nt; j++)
+        {
+            Vector3 a = verts[j * 3], b = verts[j * 3 + 1], c = verts[j * 3 + 2];
+            Vector3 cen = (a + b + c) / 3f;
+            var pts = new[] { cen, Vector3.Lerp(cen, a, 0.6f), Vector3.Lerp(cen, b, 0.6f), Vector3.Lerp(cen, c, 0.6f) };
+            foreach (var p in pts)
+            {
+                for (int i = 0; i < neutral && !lift[j]; i++)
+                    if (HeightInTriangleXZ(p, verts[i * 3], verts[i * 3 + 1], verts[i * 3 + 2], out float y) && Mathf.Abs(y - p.y) < CoplanarSeparation)
+                        lift[j] = true;
+                if (lift[j]) break;
+            }
+        }
+        for (int j = neutral; j < nt; j++)
+            if (lift[j]) { for (int k = 0; k < 3; k++) verts[j * 3 + k].y += CoplanarLift; lifted++; }
+        return lifted;
+    }
+
+    /// <summary>Czy punkt (x, z) leży w rzucie trójkąta na płaszczyznę XZ; y = wysokość trójkąta w tym punkcie.</summary>
+    static bool HeightInTriangleXZ(Vector3 p, Vector3 a, Vector3 b, Vector3 c, out float y)
+    {
+        y = 0f;
+        float d = (b.z - c.z) * (a.x - c.x) + (c.x - b.x) * (a.z - c.z);
+        if (Mathf.Abs(d) < 1e-9f) return false;
+        float l1 = ((b.z - c.z) * (p.x - c.x) + (c.x - b.x) * (p.z - c.z)) / d;
+        float l2 = ((c.z - a.z) * (p.x - c.x) + (a.x - c.x) * (p.z - c.z)) / d;
+        float l3 = 1f - l1 - l2;
+        const float e = -1e-4f;
+        if (l1 < e || l2 < e || l3 < e) return false;
+        y = l1 * a.y + l2 * b.y + l3 * c.y;
+        return true;
     }
 
     static long EdgeKey(int a, int b) => a < b ? ((long)a << 32) | (uint)b : ((long)b << 32) | (uint)a;

@@ -110,6 +110,7 @@ public class HelpPopup : MonoBehaviour
             { GameSettings.GearsEnabled ? GameSettings.KeyName(GameAction.GearHeavier) + " / " + GameSettings.KeyName(GameAction.GearLighter) : "", "bieg cięższy / lżejszy" },
             { GameSettings.KeyName(GameAction.Brake), "hamulec" },
             { GameSettings.KeyName(GameAction.Jump), "skok (po upadku: przytrzymaj, aby wstać)" },
+            { GameSettings.KeyName(GameAction.Dash), "dash – zryw, gdy pasek jest pełny (także w powietrzu i na ścianie)" },
             { "LPM na uchwycie", "kierowanie – przytrzymaj i obracaj myszką" },
             { GameSettings.KeyName(GameAction.Reverse), "cofanie (na postoju)" },
             { "LPM na broni", "chwyć broń i celuj (kursor); PPM – strzał" },

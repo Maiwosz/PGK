@@ -93,7 +93,7 @@ public class GrapplingHook : MonoBehaviour
 
     [Header("Lina")]
     [Tooltip("Prędkość lotu grota (m/s).")]
-    [SerializeField, Min(1f)] float ropeSpeed = 90f;
+    [SerializeField, Min(1f)] float ropeSpeed = 600f;
     [Tooltip("Największa długość liny (m): tyle grot leci, zanim zniknie.")]
     [SerializeField, Min(1f)] float maxRopeLength = 60f;
     [Tooltip("Przyczepiona lina się nie wydłuża; gdy rower szarpnie od zaczepu z prędkością (m/s) większą niż ta, lina pęka. " +
@@ -104,7 +104,7 @@ public class GrapplingHook : MonoBehaviour
     [Tooltip("Warstwy, w które może się wbić grot.")]
     [SerializeField] LayerMask grappleMask = ~0;
     [Tooltip("Czy grot może się wbić w pociąg (lokomotywę, wagony i to, co na nich jest). Odznaczone = grot odbija się od pociągu i lina znika.")]
-    [SerializeField] bool grappleTrain = true;
+    [SerializeField] bool grappleTrain = false;
     [Tooltip("Zaznaczone = po wbiciu grota trzeba ponownie kliknąć PPM, żeby zacząć przyciąganie; odznaczone = wystarczy dalej trzymać PPM od strzału.")]
     [SerializeField] bool pullRequiresNewClick = true;
     [Tooltip("Sterowanie alternatywne: wciśnięcie PPM wystrzeliwuje linę, dalsze trzymanie - lot i po wbiciu grota automatyczne przyciąganie, " +
@@ -117,7 +117,7 @@ public class GrapplingHook : MonoBehaviour
     [Tooltip("Najwyższa prędkość przyciągania roweru (m/s).")]
     [SerializeField, Min(0.1f)] float pullSpeed = 16f;
     [Tooltip("Jak szybko rower rozpędza się do prędkości przyciągania i zmienia kierunek ruchu (m/s^2).")]
-    [SerializeField, Min(0.1f)] float pullAcceleration = 35f;
+    [SerializeField, Min(0.1f)] float pullAcceleration = 150f;
     [Tooltip("Hamowanie przy celu: prędkość przyciągania nie przekracza odległości od celu razy ta wartość (1/s).")]
     [SerializeField, Min(0.1f)] float arrivalSlowdown = 4f;
     [Tooltip("Odległość (m) środka roweru od punktu zaczepienia, przy której rower jest uznany za dociągnięty - lina znika.")]

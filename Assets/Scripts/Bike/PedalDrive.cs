@@ -5,7 +5,7 @@ using UnityEngine.InputSystem;
 /// Rdzeń pedałowania na obiekcie roweru (wspólny dla wszystkich trybów sterowania):
 ///  - biegi: 3 x 7 kombinacji ustawionych w jednej kolejności od najlżejszej do najcięższej, wydajność biegu przy prędkości,
 ///  - model napędu: moment na korbie maleje z kadencją, siła = moment / (przełożenie * promień koła),
-///  - wytrzymałość (stamina), pasek NITRO ładowany jazdą/skokami, wybieg napędu po skoku, obrót korby i pedałów,
+///  - wytrzymałość (stamina), pasek dasha ładowany jazdą/skokami, wybieg napędu po skoku, obrót korby i pedałów,
 ///  - wspólny stan skoku (noga, postęp, siła), który zapisuje aktywny tryb.
 /// </summary>
 public class PedalDrive : MonoBehaviour
@@ -62,21 +62,25 @@ public class PedalDrive : MonoBehaviour
     [Tooltip("Mnożnik szybkości pedałowania (i siły) przy pustej staminie.")]
     [SerializeField, Range(0.1f, 1f)] float minPedalSpeedFactor = 0.35f;
 
-    [Header("NITRO (ładowanie skokami i dobrą jazdą)")]
-    [Tooltip("Ile Nitro (0..1) wpada na sekundę dobrego pedałowania (gdy seria trwa i napęd działa).")]
-    [SerializeField] float nitroGainPerSecGoodPedaling = 0.09f;
-    [Tooltip("Dodatkowe Nitro (0..1) za trafienie Perfect.")]
-    [SerializeField] float nitroGainPerfectHit = 0.04f;
-    [Tooltip("Dodatkowe Nitro (0..1) za trafienie Good / Start.")]
-    [SerializeField] float nitroGainGoodHit = 0.02f;
-    [Tooltip("Nitro (0..1) za zwykły skok lub skok w powietrzu.")]
-    [SerializeField] float nitroGainJump = 0.12f;
-    [Tooltip("Nitro (0..1) za wall-jump.")]
-    [SerializeField] float nitroGainWallJump = 0.22f;
-    [Tooltip("Nitro (0..1) za czyste lądowanie na zjeździe.")]
-    [SerializeField] float nitroGainDownhillLand = 0.16f;
-    [Tooltip("Ile Nitro (0..1) na sekundę zużywa trzymanie klawisza Nitro.")]
-    [SerializeField] float nitroDrainPerSec = 0.28f;
+    [Header("Dash (ładowanie jazdą, lotem i jazdą po ścianie)")]
+    [Tooltip("Ile paska (0..1) wpada na sekundę dobrego pedałowania (gdy seria trwa i napęd działa).")]
+    [SerializeField] float dashGainPerSecGoodPedaling = 0.09f;
+    [Tooltip("Dodatkowy pasek (0..1) za trafienie Perfect.")]
+    [SerializeField] float dashGainPerfectHit = 0.04f;
+    [Tooltip("Dodatkowy pasek (0..1) za trafienie Good / Start.")]
+    [SerializeField] float dashGainGoodHit = 0.02f;
+    [Tooltip("Pasek (0..1) za czyste lądowanie na zjeździe.")]
+    [SerializeField] float dashGainDownhillLand = 0.16f;
+    [Tooltip("Ładowanie czasem w powietrzu i na ścianie: przez tyle sekund ciągłego ruchu w danym stanie nie przybywa nic.")]
+    [SerializeField] float dashMoveDelay = 0.4f;
+    [Tooltip("Po opóźnieniu tempo ładowania rośnie z kwadratem czasu do maksimum po tylu sekundach.")]
+    [SerializeField] float dashMoveRamp = 1.5f;
+    [Tooltip("Największe tempo ładowania (pasek/s) w locie.")]
+    [SerializeField] float dashAirMaxRate = 0.25f;
+    [Tooltip("Największe tempo ładowania (pasek/s) podczas jazdy po ścianie.")]
+    [SerializeField] float dashWallMaxRate = 0.35f;
+    [Tooltip("Czas liczy się tylko, gdy rower porusza się szybciej niż tyle (m/s); wiszenie bez ruchu nie ładuje paska.")]
+    [SerializeField] float dashMoveMinSpeed = 3f;
 
     [Header("Płynność napędu")]
     [Tooltip("Wybieg napędu: po ukończonym skoku napęd nie urywa się, tylko zanika w tym czasie (s). 0 = wyłączony.")]
@@ -96,7 +100,7 @@ public class PedalDrive : MonoBehaviour
     float angle;
     float tailLevel;               // poziom wybiegu napędu (w jednostkach profilu siły), zanika wykładniczo
     float stamina = 1f;
-    float nitro;                   // 0..1 (startuje na 0, ładuje się jazdą i skokami)
+    float dashCharge;              // 0..1 (startuje na 0, ładuje się jazdą i skokami)
     float lastEffortTime = float.NegativeInfinity;
     int frontIndex;
     int rearIndex;
@@ -105,33 +109,57 @@ public class PedalDrive : MonoBehaviour
     PedalingMode appliedMode;
     BikeController hookedBike;
 
-    /// <summary>Aktualny poziom Nitro 0..1.</summary>
-    public float Nitro => nitro;
-    public bool HasNitro => nitro > 0.001f;
+    /// <summary>Naładowanie dasha 0..1.</summary>
+    public float DashCharge => dashCharge;
+    public bool DashReady => dashCharge >= 0.999f;
 
-    /// <summary>Dodaje Nitro (0..1) i loguje zdarzenie.</summary>
-    public void AddNitro(float amount, string reason = null)
+    /// <summary>Ładuje pasek dasha (0..1) i loguje zdarzenie.</summary>
+    public void AddDashCharge(float amount, string reason = null)
     {
         if (amount <= 0f) return;
-        float before = nitro;
-        nitro = Mathf.Clamp01(nitro + amount);
-        if (!string.IsNullOrEmpty(reason) && nitro > before + 0.0005f)
-            Log($"nitro+{nitro - before:0.00} ({reason}) -> {nitro * 100f:0}%");
+        float before = dashCharge;
+        dashCharge = Mathf.Clamp01(dashCharge + amount);
+        if (!string.IsNullOrEmpty(reason) && dashCharge > before + 0.0005f)
+            Log($"dash+{dashCharge - before:0.00} ({reason}) -> {dashCharge * 100f:0}%");
     }
 
-    /// <summary>Zużywa Nitro na czas dt. Zwraca faktycznie wykorzystany ułamek czasu (0..dt).</summary>
-    public float ConsumeNitroForTime(float dt)
+    float airMoveTime;
+    float wallMoveTime;
+
+    float MoveRate(float t, float maxRate)
     {
-        if (dt <= 0f || nitro <= 0.0001f || nitroDrainPerSec <= 0.0001f) return 0f;
-        float needed = nitroDrainPerSec * dt;
-        if (nitro >= needed)
+        float k = Mathf.Clamp01((t - dashMoveDelay) / Mathf.Max(0.05f, dashMoveRamp));
+        return maxRate * k * k;
+    }
+
+    /// <summary>
+    /// Ładowanie czasem w powietrzu / na ścianie. Licznik rośnie tylko, gdy rower się porusza (szybciej niż dashMoveMinSpeed);
+    /// wiszenie w miejscu go wstrzymuje, a zmiana stanu albo ziemia zeruje. Tempo: zero przez dashMoveDelay, potem rośnie
+    /// z kwadratem czasu do maksimum – krótkie skoki nie dają prawie nic, długi lot i długa jazda po ścianie tak.
+    /// </summary>
+    public void UpdateMovementCharge(float dt, bool inAir, bool onWall, float speed)
+    {
+        if (!inAir) airMoveTime = 0f;
+        if (!onWall) wallMoveTime = 0f;
+        if (speed < dashMoveMinSpeed) return;
+        if (inAir)
         {
-            nitro = Mathf.Max(0f, nitro - needed);
-            return dt;
+            airMoveTime += dt;
+            AddDashCharge(MoveRate(airMoveTime, dashAirMaxRate) * dt);
         }
-        float actualDt = nitro / nitroDrainPerSec;
-        nitro = 0f;
-        return actualDt;
+        else if (onWall)
+        {
+            wallMoveTime += dt;
+            AddDashCharge(MoveRate(wallMoveTime, dashWallMaxRate) * dt);
+        }
+    }
+
+    /// <summary>Zużywa cały pasek na jeden dash; false, gdy nie jest jeszcze pełny.</summary>
+    public bool TryUseDash()
+    {
+        if (!DashReady) return false;
+        dashCharge = 0f;
+        return true;
     }
 
     /// <summary>Aktywny tryb pedałowania.</summary>
@@ -180,8 +208,8 @@ public class PedalDrive : MonoBehaviour
         LastJudgementTime = Time.time;
         LastError = error;
 
-        if (judgement == Judgement.Perfect) AddNitro(nitroGainPerfectHit, "perfect");
-        else if (judgement == Judgement.Good || judgement == Judgement.Start) AddNitro(nitroGainGoodHit, judgement == Judgement.Start ? "start" : "good");
+        if (judgement == Judgement.Perfect) AddDashCharge(dashGainPerfectHit, "perfect");
+        else if (judgement == Judgement.Good || judgement == Judgement.Start) AddDashCharge(dashGainGoodHit, judgement == Judgement.Start ? "start" : "good");
 
         Log($"judge_{judgement.ToString().ToLowerInvariant()} {(foot == Foot.Left ? "L" : "R")} err={error * 1000f:+0;-0;0}ms x{multiplier:0.00}");
         Judged?.Invoke(foot, judgement, error, multiplier);
@@ -273,9 +301,7 @@ public class PedalDrive : MonoBehaviour
     void OnBikeLogged(string msg)
     {
         if (string.IsNullOrEmpty(msg)) return;
-        if (msg.StartsWith("wall_jump")) AddNitro(nitroGainWallJump, "wall_jump");
-        else if (msg.StartsWith("air_jump") || msg.StartsWith("jump ")) AddNitro(nitroGainJump, "jump");
-        else if (msg.StartsWith("land_boost")) AddNitro(nitroGainDownhillLand, "downhill_land");
+        if (msg.StartsWith("land_boost")) AddDashCharge(dashGainDownhillLand, "downhill_land");
     }
 
     void OnDestroy()
@@ -372,11 +398,11 @@ public class PedalDrive : MonoBehaviour
         StaminaTrend = trend;
         stamina = Mathf.Clamp01(stamina + trend * dt);
 
-        // Dobra jazda / pedałowanie w serii ładuje pasek Nitro
+        // Dobra jazda / pedałowanie w serii ładuje pasek dasha
         if (Engaged && (Pushing || tailLevel > 0.05f) && HitStreak >= 1 && Speed > 1f)
         {
             float streakBoost = Mathf.Clamp(1f + HitStreak * 0.08f, 1f, 1.8f);
-            AddNitro(nitroGainPerSecGoodPedaling * streakBoost * dt);
+            AddDashCharge(dashGainPerSecGoodPedaling * streakBoost * dt);
         }
     }
 
@@ -429,7 +455,7 @@ public class PedalDrive : MonoBehaviour
         Quality = 1f;
         Pushing = false;
         stamina = 1f;
-        nitro = 0f;
+        dashCharge = 0f;
         StaminaTrend = 0f;
         lastEffortTime = float.NegativeInfinity;
         LastJudgement = Judgement.None;
