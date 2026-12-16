@@ -119,6 +119,83 @@ NavMeshSettings:
     debug:
       m_Flags: 0
   m_NavMeshData: {fileID: 0}
+--- !u!1001 &15184506
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 0}
+    m_Modifications:
+    - target: {fileID: 2849978515781836709, guid: cc331125325a29f439c1c4e97b62aa42, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: 1696.9667
+      objectReference: {fileID: 0}
+    - target: {fileID: 2849978515781836709, guid: cc331125325a29f439c1c4e97b62aa42, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 12.317853
+      objectReference: {fileID: 0}
+    - target: {fileID: 2849978515781836709, guid: cc331125325a29f439c1c4e97b62aa42, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: -1956.9299
+      objectReference: {fileID: 0}
+    - target: {fileID: 2849978515781836709, guid: cc331125325a29f439c1c4e97b62aa42, type: 3}
+      propertyPath: m_LocalRotation.w
+      value: 0.7056307
+      objectReference: {fileID: 0}
+    - target: {fileID: 2849978515781836709, guid: cc331125325a29f439c1c4e97b62aa42, type: 3}
+      propertyPath: m_LocalRotation.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 2849978515781836709, guid: cc331125325a29f439c1c4e97b62aa42, type: 3}
+      propertyPath: m_LocalRotation.y
+      value: 0.7085798
+      objectReference: {fileID: 0}
+    - target: {fileID: 2849978515781836709, guid: cc331125325a29f439c1c4e97b62aa42, type: 3}
+      propertyPath: m_LocalRotation.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 2849978515781836709, guid: cc331125325a29f439c1c4e97b62aa42, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 2849978515781836709, guid: cc331125325a29f439c1c4e97b62aa42, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 2849978515781836709, guid: cc331125325a29f439c1c4e97b62aa42, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 4163419856210308073, guid: cc331125325a29f439c1c4e97b62aa42, type: 3}
+      propertyPath: m_Name
+      value: Ghost_Best
+      objectReference: {fileID: 0}
+    - target: {fileID: 5038485763995587549, guid: cc331125325a29f439c1c4e97b62aa42, type: 3}
+      propertyPath: far clip plane
+      value: 3000
+      objectReference: {fileID: 0}
+    - target: {fileID: 7384588490509539697, guid: cc331125325a29f439c1c4e97b62aa42, type: 3}
+      propertyPath: mode
+      value: 
+      objectReference: {fileID: 0}
+    m_RemovedComponents:
+    - {fileID: 3253827181401127509, guid: cc331125325a29f439c1c4e97b62aa42, type: 3}
+    - {fileID: 8196350326666900150, guid: cc331125325a29f439c1c4e97b62aa42, type: 3}
+    - {fileID: 6355037342713740603, guid: cc331125325a29f439c1c4e97b62aa42, type: 3}
+    - {fileID: 1064062972407711450, guid: cc331125325a29f439c1c4e97b62aa42, type: 3}
+    - {fileID: 4614839575383314033, guid: cc331125325a29f439c1c4e97b62aa42, type: 3}
+    - {fileID: 7384588490509539697, guid: cc331125325a29f439c1c4e97b62aa42, type: 3}
+    - {fileID: 7764569210779780763, guid: cc331125325a29f439c1c4e97b62aa42, type: 3}
+    - {fileID: 5993881098786709549, guid: cc331125325a29f439c1c4e97b62aa42, type: 3}
+    - {fileID: 4101809130999615291, guid: cc331125325a29f439c1c4e97b62aa42, type: 3}
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 4163419856210308073, guid: cc331125325a29f439c1c4e97b62aa42, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 476458831}
+  m_SourcePrefab: {fileID: 100100000, guid: cc331125325a29f439c1c4e97b62aa42, type: 3}
 --- !u!1 &203959233
 GameObject:
   m_ObjectHideFlags: 0
@@ -258,6 +335,42 @@ MonoBehaviour:
   praiseWindow: 4
   fallenTime: 1
   outOfRangeTime: 5
+--- !u!1 &476458830 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 4163419856210308073, guid: cc331125325a29f439c1c4e97b62aa42, type: 3}
+  m_PrefabInstance: {fileID: 15184506}
+  m_PrefabAsset: {fileID: 0}
+--- !u!114 &476458831
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 476458830}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 22695054a83ef1e4686dc62d773e0a8e, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Ghost
+  role: 1
+  sampleInterval: 0.02
+  minRecordedDuration: 0.5
+  persistToDisk: 1
+  targetTransform: {fileID: 0}
+  playerGhost: {fileID: 0}
+  missionManager: {fileID: 0}
+  bikeController: {fileID: 0}
+  fallbackRestartKey: 32
+  fallbackFinishKey: 20
+  playbackMode: 1
+  recorderGhost: {fileID: 0}
+  ghostVisualRoot: {fileID: 0}
+  disablePlayerExtras: 1
+  applyGhostVisual: 1
+  ghostAlpha: 0.42
+  previousColor: {r: 0.25, g: 0.72, b: 1, a: 1}
+  bestColor: {r: 1, g: 0.82, b: 0.2, a: 1}
+  emissionIntensity: 0.35
 --- !u!1 &876288482
 GameObject:
   m_ObjectHideFlags: 0
@@ -632,16 +745,22 @@ MonoBehaviour:
   role: 1
   sampleInterval: 0.02
   minRecordedDuration: 0.5
+  persistToDisk: 1
   targetTransform: {fileID: 0}
   playerGhost: {fileID: 0}
   missionManager: {fileID: 0}
   bikeController: {fileID: 0}
-  replaySource: 0
   fallbackRestartKey: 32
   fallbackFinishKey: 20
+  playbackMode: 0
   recorderGhost: {fileID: 0}
   ghostVisualRoot: {fileID: 0}
-  disableCollidersOnPlayer: 1
+  disablePlayerExtras: 1
+  applyGhostVisual: 1
+  ghostAlpha: 0.42
+  previousColor: {r: 0.25, g: 0.72, b: 1, a: 1}
+  bestColor: {r: 1, g: 0.82, b: 0.2, a: 1}
+  emissionIntensity: 0.35
 --- !u!1001 &1863924264
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -784,16 +903,22 @@ MonoBehaviour:
   role: 0
   sampleInterval: 0.02
   minRecordedDuration: 0.5
+  persistToDisk: 1
   targetTransform: {fileID: 0}
   playerGhost: {fileID: 0}
   missionManager: {fileID: 0}
   bikeController: {fileID: 0}
-  replaySource: 0
   fallbackRestartKey: 32
   fallbackFinishKey: 20
+  playbackMode: 0
   recorderGhost: {fileID: 0}
   ghostVisualRoot: {fileID: 0}
-  disableCollidersOnPlayer: 1
+  disablePlayerExtras: 1
+  applyGhostVisual: 1
+  ghostAlpha: 0.42
+  previousColor: {r: 0.25, g: 0.72, b: 1, a: 1}
+  bestColor: {r: 1, g: 0.82, b: 0.2, a: 1}
+  emissionIntensity: 0.35
 --- !u!1 &1987416849
 GameObject:
   m_ObjectHideFlags: 0
@@ -1008,6 +1133,7 @@ SceneRoots:
   - {fileID: 876288484}
   - {fileID: 1863924264}
   - {fileID: 2076853002}
+  - {fileID: 15184506}
   - {fileID: 1987416851}
   - {fileID: 1011317454}
   - {fileID: 203959237}
