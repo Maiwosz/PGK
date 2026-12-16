@@ -23,6 +23,10 @@ public class HandlebarSteering : MonoBehaviour
     [Tooltip("Zasięg promienia do łapania uchwytów (m).")]
     [SerializeField] float reachDistance = 5f;
 
+    [Header("Sterowanie ruchem myszy (tryb i czułość wybiera gracz w ustawieniach)")]
+    [Tooltip("Obrót kierownicy (stopnie) na piksel ruchu myszy przy czułości 1×.")]
+    [SerializeField] float degreesPerPixel = 0.12f;
+
     [Header("Samocentrowanie po puszczeniu")]
     [SerializeField] float returnBase = 35f;
     [SerializeField] float returnPerSpeed = 25f;
@@ -40,11 +44,17 @@ public class HandlebarSteering : MonoBehaviour
     float targetAngle;
     float startAngle;
     float startMouseAngle;
+    bool cursorLocked;
+    Vector2 grabCursor;   // gdzie był kursor przy chwycie – tam wraca po puszczeniu
     readonly RaycastHit[] hits = new RaycastHit[16];
 
     void Update()
     {
-        if (Time.timeScale == 0f) return;     // pauza (np. okno pomocy)
+        if (Time.timeScale == 0f)     // pauza (np. okno pomocy)
+        {
+            if (grabbed != null) EndGrab();   // menu potrzebuje kursora i może zmienić tryb sterowania
+            return;
+        }
         var mouse = Mouse.current;
         if (mouse == null || viewCamera == null) return;
 
@@ -60,6 +70,11 @@ public class HandlebarSteering : MonoBehaviour
         else if (!mouse.leftButton.isPressed)
         {
             EndGrab();
+        }
+        else if (cursorLocked)
+        {
+            // Tylko ruch w poziomie; kąt zostaje, dopóki mysz go nie cofnie.
+            targetAngle = Mathf.Clamp(targetAngle + mouse.delta.ReadValue().x * degreesPerPixel * GameSettings.SteerSensitivity, -maxAngle, maxAngle);
         }
         else
         {
@@ -91,6 +106,7 @@ public class HandlebarSteering : MonoBehaviour
 
     void OnDisable()
     {
+        LockCursor(false);
         if (grabbed != null) grabbed.SetState(GripHandle.State.Idle);
         if (hovered != null) hovered.SetState(GripHandle.State.Idle);
         grabbed = hovered = null;
@@ -131,10 +147,25 @@ public class HandlebarSteering : MonoBehaviour
         startMouseAngle = mouseAngle;
         startAngle = Angle;
         targetAngle = Angle;
+        if (GameSettings.MouseMoveSteering)
+        {
+            grabCursor = Mouse.current.position.ReadValue();
+            LockCursor(true);
+        }
+    }
+
+    void LockCursor(bool value)
+    {
+        if (cursorLocked == value) return;
+        cursorLocked = value;
+        Cursor.lockState = value ? CursorLockMode.Locked : CursorLockMode.None;
+        Cursor.visible = !value;
+        if (!value) Mouse.current?.WarpCursorPosition(grabCursor);
     }
 
     void EndGrab()
     {
+        LockCursor(false);
         grabbed.SetState(GripHandle.State.Idle);
         grabbed = null;
     }

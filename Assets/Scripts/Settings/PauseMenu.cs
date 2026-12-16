@@ -61,14 +61,17 @@ public class PauseMenu : MonoBehaviour
     // ------------------------------------------------------------ układ (wspólny dla wejścia i rysowania)
 
     float X0 => (virt.x - PanelW) * 0.5f;
-    Rect SliderRect(int i) => new Rect(X0 + 300f, 215f + i * 70f, 340f, 36f);
-    Rect ModeRect(int i) => new Rect(X0 + 40f + i * 320f, 605f, 300f, 56f);
-    Rect GearsRect(int i) => new Rect(X0 + 40f + i * 320f, 765f, 300f, 56f);   // pod trybem pedałowania, w lewej kolumnie (kolumna klawiszy zaczyna się od X0 + 760)
+    Rect SliderRect(int i) => new Rect(X0 + 300f, 195f + i * 52f, 340f, 36f);
+    Rect ModeRect(int i) => new Rect(X0 + 40f + i * 320f, 498f, 300f, 50f);
+    Rect GearsRect(int i) => new Rect(X0 + 40f + i * 320f, 635f, 300f, 50f);   // pod trybem pedałowania, w lewej kolumnie (kolumna klawiszy zaczyna się od X0 + 760)
+    Rect SteerRect(int i) => new Rect(X0 + 40f + i * 320f, 772f, 300f, 50f);
+    Rect SensitivityRect => new Rect(X0 + 300f, 836f, 340f, 36f);
+    const int SensitivitySlider = 5;   // indeks dragSlider za pięcioma suwakami głośności
     const int KeyCount = 9;
     Rect KeyRect(int i) => new Rect(X0 + 1090f, 205f + i * 62f, 330f, 50f);
     Rect ResetKeysRect => new Rect(X0 + 1090f, 205f + KeyCount * 62f + 15f, 330f, 50f);
-    Rect ResumeRect => new Rect(virt.x * 0.5f - 410f, 900f, 400f, 70f);
-    Rect HelpRect => new Rect(virt.x * 0.5f + 10f, 900f, 400f, 70f);
+    Rect ResumeRect => new Rect(virt.x * 0.5f - 410f, 920f, 400f, 70f);
+    Rect HelpRect => new Rect(virt.x * 0.5f + 10f, 920f, 400f, 70f);
 
     void ComputeScale()
     {
@@ -103,11 +106,14 @@ public class PauseMenu : MonoBehaviour
         if (mouse.leftButton.wasPressedThisFrame)
         {
             for (int i = 0; i < 5; i++)
-                if (Grow(SliderRect(i), 14f).Contains(p)) { dragSlider = i; break; }
+                if (Grow(SliderRect(i), 8f).Contains(p)) { dragSlider = i; break; }
             for (int i = 0; i < 2; i++)
                 if (ModeRect(i).Contains(p)) SetMode(i);
             for (int i = 0; i < 2; i++)
                 if (GearsRect(i).Contains(p)) GameSettings.GearsEnabled = i == 1;
+            for (int i = 0; i < 2; i++)
+                if (SteerRect(i).Contains(p)) GameSettings.MouseMoveSteering = i == 0;
+            if (GameSettings.MouseMoveSteering && Grow(SensitivityRect, 8f).Contains(p)) dragSlider = SensitivitySlider;
             for (int i = 0; i < KeyCount; i++)
                 if (KeyRect(i).Contains(p)) listening = i;
             if (ResetKeysRect.Contains(p)) GameSettings.ResetKeys();
@@ -115,7 +121,13 @@ public class PauseMenu : MonoBehaviour
             if (HelpRect.Contains(p)) { Close(); HelpPopup.Toggle(); return; }
         }
 
-        if (dragSlider >= 0)
+        if (dragSlider == SensitivitySlider)
+        {
+            var r = SensitivityRect;
+            GameSettings.SteerSensitivity = Mathf.Lerp(GameSettings.SteerSensitivityMin, GameSettings.SteerSensitivityMax, (p.x - r.x) / r.width);
+            if (!mouse.leftButton.isPressed) dragSlider = -1;
+        }
+        else if (dragSlider >= 0)
         {
             var r = SliderRect(dragSlider);
             GameSettings.Set((GameSettings.Volume)dragSlider, Mathf.Clamp01((p.x - r.x) / r.width));
@@ -196,7 +208,7 @@ public class PauseMenu : MonoBehaviour
         Text(new Rect(x0, 105f, PanelW, 40f), "Gra jest wstrzymana", 26, Dim, TextAnchor.MiddleCenter, FontStyle.Normal);
 
         // dźwięk
-        Text(new Rect(x0 + 40f, 160f, 600f, 40f), "DŹWIĘK", 32, Gold, TextAnchor.MiddleLeft, FontStyle.Bold);
+        Text(new Rect(x0 + 40f, 148f, 600f, 40f), "DŹWIĘK", 32, Gold, TextAnchor.MiddleLeft, FontStyle.Bold);
         for (int i = 0; i < 5; i++)
         {
             var v = (GameSettings.Volume)i;
@@ -210,20 +222,35 @@ public class PauseMenu : MonoBehaviour
         }
 
         // tryb pedałowania
-        Text(new Rect(x0 + 40f, 555f, 600f, 40f), "TRYB PEDAŁOWANIA", 32, Gold, TextAnchor.MiddleLeft, FontStyle.Bold);
+        Text(new Rect(x0 + 40f, 455f, 600f, 40f), "TRYB PEDAŁOWANIA", 32, Gold, TextAnchor.MiddleLeft, FontStyle.Bold);
         bool hold = pedals != null && pedals.Mode is HoldPedaling;
         Button(ModeRect(0), "Przytrzymanie", hold, false);
         Button(ModeRect(1), "Rytm", !hold, false);
         string desc = hold ? "Trzymaj klawisz nogi do końca skoku (jak w oryginale)." : "Klikaj w takt, gdy pasek z boku ekranu zejdzie do środka.";
-        Text(new Rect(x0 + 40f, 665f, 680f, 36f), desc, 22, Dim, TextAnchor.MiddleLeft, FontStyle.Normal);
+        Text(new Rect(x0 + 40f, 551f, 680f, 32f), desc, 22, Dim, TextAnchor.MiddleLeft, FontStyle.Normal);
 
         // biegi
-        Text(new Rect(x0 + 40f, 715f, 600f, 40f), "BIEGI", 32, Gold, TextAnchor.MiddleLeft, FontStyle.Bold);
+        Text(new Rect(x0 + 40f, 592f, 600f, 40f), "BIEGI", 32, Gold, TextAnchor.MiddleLeft, FontStyle.Bold);
         bool gears = GameSettings.GearsEnabled;
         Button(GearsRect(0), "Automat", !gears, false);
         Button(GearsRect(1), "Ręczne", gears, false);
         string gearDesc = gears ? "Zmieniasz biegi sam (" + GameSettings.KeyName(GameAction.GearHeavier) + " / " + GameSettings.KeyName(GameAction.GearLighter) + ")." : "Zawsze optymalny napęd.";
-        Text(new Rect(x0 + 40f, 825f, 680f, 36f), gearDesc, 22, Dim, TextAnchor.MiddleLeft, FontStyle.Normal);
+        Text(new Rect(x0 + 40f, 688f, 680f, 32f), gearDesc, 22, Dim, TextAnchor.MiddleLeft, FontStyle.Normal);
+
+        // sterowanie kierownicą
+        Text(new Rect(x0 + 40f, 729f, 600f, 40f), "STEROWANIE KIEROWNICĄ", 32, Gold, TextAnchor.MiddleLeft, FontStyle.Bold);
+        bool move = GameSettings.MouseMoveSteering;
+        Button(SteerRect(0), "Ruch myszy", move, false);
+        Button(SteerRect(1), "Obrót po łuku", !move, false);
+        var sr = SensitivityRect;
+        float sens = GameSettings.SteerSensitivity;
+        float t = Mathf.InverseLerp(GameSettings.SteerSensitivityMin, GameSettings.SteerSensitivityMax, sens);
+        float alpha = move ? 1f : 0.3f;   // w trybie łuku czułość nie działa
+        Text(new Rect(x0 + 40f, sr.y - 4f, 260f, 44f), "Czułość skrętu", 26, new Color(1f, 1f, 1f, alpha), TextAnchor.MiddleLeft, FontStyle.Normal);
+        Fill(new Rect(sr.x, sr.y + 14f, sr.width, 8f), new Color(1f, 1f, 1f, 0.2f * alpha));
+        Fill(new Rect(sr.x, sr.y + 14f, sr.width * t, 8f), new Color(Cyan.r, Cyan.g, Cyan.b, alpha));
+        Fill(new Rect(sr.x + sr.width * t - 9f, sr.y + 2f, 18f, 32f), dragSlider == SensitivitySlider ? Color.white : new Color(Gold.r, Gold.g, Gold.b, alpha));
+        Text(new Rect(sr.xMax + 20f, sr.y - 4f, 90f, 44f), sens.ToString("0.0") + "×", 26, Dim, TextAnchor.MiddleLeft, FontStyle.Normal);
 
         // klawisze
         Text(new Rect(x0 + 1090f, 160f, 400f, 40f), "KLAWISZE", 32, Gold, TextAnchor.MiddleLeft, FontStyle.Bold);

@@ -100,6 +100,26 @@ public static class GameSettings
         return null;
     }
 
+    // ---- sterowanie kierownicą
+
+    const string SteerModeKey = "steer_mouse_move";
+    const string SteerSensKey = "steer_sensitivity";
+    public const float SteerSensitivityMin = 0.25f, SteerSensitivityMax = 2.5f;
+
+    /// <summary>Po chwycie skręca poziomy ruch myszy albo kierownica podąża za kursorem po łuku (domyślnie).</summary>
+    public static bool MouseMoveSteering
+    {
+        get => PlayerPrefs.GetInt(SteerModeKey, 0) == 1;
+        set { PlayerPrefs.SetInt(SteerModeKey, value ? 1 : 0); Changed?.Invoke(); }
+    }
+
+    /// <summary>Mnożnik czułości skrętu w trybie ruchu myszy.</summary>
+    public static float SteerSensitivity
+    {
+        get => PlayerPrefs.GetFloat(SteerSensKey, 1f);
+        set { PlayerPrefs.SetFloat(SteerSensKey, Mathf.Clamp(value, SteerSensitivityMin, SteerSensitivityMax)); Changed?.Invoke(); }
+    }
+
     // ---- klawisze
 
     public static Key GetKey(GameAction a) { Load(); return keys[(int)a]; }
