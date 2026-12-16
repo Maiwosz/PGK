@@ -42,6 +42,7 @@ public class MissionHud : MonoBehaviour
             EnsureTextures();
             DrawRings(u);
             DrawTopBar(u);
+            DrawTimer(u);
             if (mission.Waiting) DrawWaiting(u);
             else DrawEdgeWarning(u);
             if (mission.LosingDisabled)
@@ -173,6 +174,29 @@ public class MissionHud : MonoBehaviour
         }
     }
 
+    // ------------------------------------------------------------ licznik czasu (prawy górny róg)
+
+    /// <summary>Czas przejazdu, a pod nim rekord. Cyfry rysowane w stałych polach, żeby licznik nie drgał.</summary>
+    void DrawTimer(float u)
+    {
+        float right = Screen.width - u * 3.5f;   // z prawej stoi pasek nogi, a w edytorze nad licznikiem napis REC
+        float y = u * 1.5f;
+        string time = Format(mission.MissionTime);
+        float digit = u * 0.95f, narrow = u * 0.45f, width = 0f;
+        foreach (char c in time) width += char.IsDigit(c) ? digit : narrow;
+
+        Fill(new Rect(right - width - u * 0.4f, y, width + u * 0.8f, u * 2f), Panel);
+        float x = right - width;
+        foreach (char c in time)
+        {
+            float w = char.IsDigit(c) ? digit : narrow;
+            Label(new Rect(x, y, w, u * 2f), c.ToString(), u * 1.6f, Color.white, TextAnchor.MiddleCenter, FontStyle.Bold);
+            x += w;
+        }
+        if (mission.BestTime > 0f)
+            Label(new Rect(right - u * 14f, y + u * 2.1f, u * 14f, u), "Rekord " + Format(mission.BestTime), u * 0.8f, Gang, TextAnchor.MiddleRight);
+    }
+
     // ------------------------------------------------------------ czerwona poświata przy górnej krawędzi
 
     /// <summary>Gdy pociąg się oddala: górna krawędź ekranu rumieni się na czerwono; za granicą porażki pulsuje.</summary>
@@ -286,8 +310,9 @@ public class MissionHud : MonoBehaviour
 
     static string Format(float seconds)
     {
+        seconds = Mathf.Floor(seconds * 100f) / 100f;   // bez zaokrąglania w górę do "0:60.00"
         int m = (int)(seconds / 60f);
-        return $"{m}:{seconds - m * 60f:00.0}";
+        return $"{m}:{seconds - m * 60f:00.00}";
     }
 
     // ------------------------------------------------------------ rysowanie

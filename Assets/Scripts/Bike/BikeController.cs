@@ -422,6 +422,7 @@ public class BikeController : MonoBehaviour
         if (pedals != null) pedals.Judged += OnPedalJudged;
         rb = GetComponent<Rigidbody>();
         train = FindFirstObjectByType<TrainController>();
+        if (!TryGetComponent<FreeLook>(out _)) gameObject.AddComponent<FreeLook>();
         startPosition = transform.position;
         startYaw = transform.eulerAngles.y;
         yaw = startYaw;

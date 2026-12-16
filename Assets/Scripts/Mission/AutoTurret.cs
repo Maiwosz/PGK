@@ -102,7 +102,11 @@ public class AutoTurret : MonoBehaviour
     public float Stability => stability;
     public bool InBurst => burstLeft > 0;
     public float NearestDistance => nearestDistance;
-    public Vector3 Muzzle => anchor != null ? anchor.TransformPoint(muzzleOffset) : transform.position;
+    public Vector3 Muzzle => anchor != null ? anchor.position + AnchorRest * muzzleOffset : transform.position;
+
+    // Obrót spoczynkowy kamery: rozglądanie się gracza nie przestawia wieżyczki.
+    Quaternion anchorRestLocal = Quaternion.identity;
+    Quaternion AnchorRest => (anchor.parent != null ? anchor.parent.rotation : Quaternion.identity) * anchorRestLocal;
 
     // statystyki
     public int ShotsFired { get; private set; }
@@ -129,7 +133,7 @@ public class AutoTurret : MonoBehaviour
 
     void Awake()
     {
-        if (anchor != null) aimDir = anchor.forward;
+        if (anchor != null) { anchorRestLocal = anchor.localRotation; aimDir = anchor.forward; }
         if (bike == null) bike = FindFirstObjectByType<BikeController>();
         if (bike != null)
         {
@@ -182,7 +186,7 @@ public class AutoTurret : MonoBehaviour
         ShotsFired = Hits = Kills = 0;
         active = true;
         state = TurretState.Standby;
-        if (anchor != null) aimDir = anchor.forward;
+        if (anchor != null) aimDir = AnchorRest * Vector3.forward;
         foreach (var t in tracers) t.enabled = false;
     }
 
@@ -200,7 +204,7 @@ public class AutoTurret : MonoBehaviour
         if (scanTimer <= 0f) { scanTimer = 0.1f; Scan(); }
 
         // Obrót lufy ku celowi (bez celu wraca do kierunku jazdy).
-        Vector3 desired = target != null ? (target.AimPosition - Muzzle).normalized : anchor.forward;
+        Vector3 desired = target != null ? (target.AimPosition - Muzzle).normalized : AnchorRest * Vector3.forward;
         aimDir = Vector3.RotateTowards(aimDir, desired, slewSpeed * Mathf.Deg2Rad * dt, 0f);
 
         if (target == null)

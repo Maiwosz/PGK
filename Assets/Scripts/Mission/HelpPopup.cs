@@ -114,6 +114,7 @@ public class HelpPopup : MonoBehaviour
             { "LPM na uchwycie", "kierowanie – przytrzymaj i obracaj myszką" },
             { GameSettings.KeyName(GameAction.Reverse), "cofanie (na postoju)" },
             { "LPM na broni", "chwyć broń i celuj (kursor); PPM – strzał" },
+            { "PPM (puste ręce)", "przytrzymaj, aby się rozejrzeć" },
             { GameSettings.KeyName(GameAction.Restart), "restart misji" },
             { "F1", "to okno (zatrzymuje grę)" },
             { "Esc", "ustawienia: dźwięk, tryb pedałowania, biegi, klawisze (zatrzymuje grę)" },

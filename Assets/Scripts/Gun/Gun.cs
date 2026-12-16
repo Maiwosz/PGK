@@ -69,6 +69,11 @@ public class Gun : MonoBehaviour
     [SerializeField, Range(0f, 180f)] float maxCameraYaw = 60f;
     [Tooltip("Największy obrót kamery w pionie (stopnie) – chroni przed patrzeniem pionowo w górę/dół.")]
     [SerializeField, Range(0f, 85f)] float maxCameraPitch = 40f;
+    [Tooltip("Obrót widoku w poziomie przy kursorze na samej krawędzi ekranu (jak przy rozglądaniu). Przy środku celuje się jak dotąd, " +
+             "a im bliżej krawędzi, tym szybciej widok dochodzi do tego kąta.")]
+    [SerializeField, Range(0f, 180f)] float edgeViewYaw = 160f;
+    [Tooltip("To samo w pionie.")]
+    [SerializeField, Range(0f, 89f)] float edgeViewPitch = 89f;
 
     [Header("Strzał")]
     [Tooltip("Wylot lufy: pozycja = miejsce wylotu, oś Z = przód lufy. Puste = obiekt 'Muzzle' (albo przód obiektu 'Slide'/'Nozzle').")]
@@ -418,8 +423,11 @@ public class Gun : MonoBehaviour
     {
         if (camTf == null) return;
         Vector2 target = rotateCamera ? aim * cameraAimFactor : Vector2.zero;
-        target.x = Mathf.Clamp(target.x, -maxCameraYaw, maxCameraYaw);
-        target.y = Mathf.Clamp(target.y, -maxCameraPitch, maxCameraPitch);
+        if (rotateCamera)
+        {
+            target.x = ViewAngle(aim.x, maxYaw, maxCameraYaw, edgeViewYaw);
+            target.y = ViewAngle(aim.y, maxPitch, maxCameraPitch, edgeViewPitch);
+        }
         if (target == Vector2.zero && camAim == Vector2.zero) return;
 
         camAim = Vector2.Lerp(camAim, target, 1f - Mathf.Exp(-cameraSharpness * Time.deltaTime));
@@ -430,6 +438,17 @@ public class Gun : MonoBehaviour
         Vector3 up = bikeFrame != null ? bikeFrame.up : Vector3.up;
         Quaternion world = Quaternion.AngleAxis(camAim.x, up) * (parentRot * camRestLocal) * Quaternion.Euler(-camAim.y, 0f, 0f);
         camTf.localRotation = Quaternion.Inverse(parentRot) * world;
+    }
+
+    /// <summary>
+    /// Kąt widoku z wychylenia celowania: liniowo jak dotąd (ułamek cameraAimFactor, do nearLimit) plus człon sześcienny,
+    /// niezauważalny przy środku ekranu, który na krawędzi dopełnia do edge.
+    /// </summary>
+    float ViewAngle(float aim, float aimMax, float nearLimit, float edge)
+    {
+        float n = aimMax > 0f ? Mathf.Clamp(aim / aimMax, -1f, 1f) : 0f;
+        float near = Mathf.Min(aimMax * cameraAimFactor, nearLimit);
+        return n * near + n * n * n * Mathf.Max(0f, edge - near);
     }
 
     void UpdateReturn()

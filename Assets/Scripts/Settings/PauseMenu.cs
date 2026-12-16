@@ -236,7 +236,7 @@ public class PauseMenu : MonoBehaviour
         }
         Button(ResetKeysRect, "Przywróć domyślne", false, false);
         Text(new Rect(x0 + 760f, 205f + KeyCount * 62f + 15f, 320f, 50f), listening >= 0 ? "Esc – anuluj" : "Kliknij klawisz, by go zmienić", 20, Dim, TextAnchor.MiddleRight, FontStyle.Normal);
-        Text(new Rect(x0 + 760f, 205f + (KeyCount + 1) * 62f + 20f, 660f, 40f), "Stałe: Esc – menu, F1 – pomoc, myszka – kierownica i broń.", 20, Dim, TextAnchor.MiddleRight, FontStyle.Normal);
+        Text(new Rect(x0 + 760f, 205f + (KeyCount + 1) * 62f + 20f, 660f, 40f), "Stałe: Esc – menu, F1 – pomoc, myszka – kierownica i broń, PPM z pustymi rękami – rozglądanie.", 20, Dim, TextAnchor.MiddleRight, FontStyle.Normal);
 
         Button(ResumeRect, "Wznów  (Esc)", true, false);
         Button(HelpRect, "Pomoc  (F1)", false, false);
