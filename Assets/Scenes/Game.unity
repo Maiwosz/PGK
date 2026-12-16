@@ -607,6 +607,41 @@ Transform:
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1 &1113822491 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 4163419856210308073, guid: cc331125325a29f439c1c4e97b62aa42, type: 3}
+  m_PrefabInstance: {fileID: 1863924264}
+  m_PrefabAsset: {fileID: 0}
+--- !u!1 &1114412425 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 4163419856210308073, guid: cc331125325a29f439c1c4e97b62aa42, type: 3}
+  m_PrefabInstance: {fileID: 2076853002}
+  m_PrefabAsset: {fileID: 0}
+--- !u!114 &1114412427
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1114412425}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 22695054a83ef1e4686dc62d773e0a8e, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Ghost
+  role: 1
+  sampleInterval: 0.02
+  minRecordedDuration: 0.5
+  targetTransform: {fileID: 0}
+  playerGhost: {fileID: 0}
+  missionManager: {fileID: 0}
+  bikeController: {fileID: 0}
+  replaySource: 0
+  fallbackRestartKey: 32
+  fallbackFinishKey: 20
+  recorderGhost: {fileID: 0}
+  ghostVisualRoot: {fileID: 0}
+  disableCollidersOnPlayer: 1
 --- !u!1001 &1863924264
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -670,14 +705,17 @@ PrefabInstance:
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 4163419856210308073, guid: cc331125325a29f439c1c4e97b62aa42, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 1863924281}
   m_SourcePrefab: {fileID: 100100000, guid: cc331125325a29f439c1c4e97b62aa42, type: 3}
 --- !u!114 &1863924265 stripped
 MonoBehaviour:
   m_CorrespondingSourceObject: {fileID: 3253827181401127509, guid: cc331125325a29f439c1c4e97b62aa42, type: 3}
   m_PrefabInstance: {fileID: 1863924264}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 0}
+  m_GameObject: {fileID: 1113822491}
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: f2fc0667b6f8e8b42a62bb1206c767b0, type: 3}
@@ -698,7 +736,7 @@ MonoBehaviour:
   m_CorrespondingSourceObject: {fileID: 7384588490509539697, guid: cc331125325a29f439c1c4e97b62aa42, type: 3}
   m_PrefabInstance: {fileID: 1863924264}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 0}
+  m_GameObject: {fileID: 1113822491}
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: c8d4c185bf10ff54cb57daa6e63992a9, type: 3}
@@ -714,7 +752,7 @@ MonoBehaviour:
   m_CorrespondingSourceObject: {fileID: 4614839575383314033, guid: cc331125325a29f439c1c4e97b62aa42, type: 3}
   m_PrefabInstance: {fileID: 1863924264}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 0}
+  m_GameObject: {fileID: 1113822491}
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 549755b2770e06a4896d2217ba59dcf9, type: 3}
@@ -725,12 +763,37 @@ MonoBehaviour:
   m_CorrespondingSourceObject: {fileID: 1064062972407711450, guid: cc331125325a29f439c1c4e97b62aa42, type: 3}
   m_PrefabInstance: {fileID: 1863924264}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 0}
+  m_GameObject: {fileID: 1113822491}
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: f7be5a64137cf2b479b3ddcdd26146d0, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::HoldPedaling
+--- !u!114 &1863924281
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1113822491}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 22695054a83ef1e4686dc62d773e0a8e, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Ghost
+  role: 0
+  sampleInterval: 0.02
+  minRecordedDuration: 0.5
+  targetTransform: {fileID: 0}
+  playerGhost: {fileID: 0}
+  missionManager: {fileID: 0}
+  bikeController: {fileID: 0}
+  replaySource: 0
+  fallbackRestartKey: 32
+  fallbackFinishKey: 20
+  recorderGhost: {fileID: 0}
+  ghostVisualRoot: {fileID: 0}
+  disableCollidersOnPlayer: 1
 --- !u!1 &1987416849
 GameObject:
   m_ObjectHideFlags: 0
@@ -931,7 +994,10 @@ PrefabInstance:
     - {fileID: 4101809130999615291, guid: cc331125325a29f439c1c4e97b62aa42, type: 3}
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 4163419856210308073, guid: cc331125325a29f439c1c4e97b62aa42, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 1114412427}
   m_SourcePrefab: {fileID: 100100000, guid: cc331125325a29f439c1c4e97b62aa42, type: 3}
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
