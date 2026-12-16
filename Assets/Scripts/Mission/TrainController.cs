@@ -28,15 +28,26 @@ public class TrainController : MonoBehaviour
 
     [Header("Ruch")]
     [Tooltip("Prędkość maksymalna pociągu (km/h) – do strojenia trudności.")]
-    [SerializeField, Min(0f)] float maxSpeedKmh = 50f;
+    [SerializeField, Min(0f)] float maxSpeedKmh = 45f;
     [SerializeField] float acceleration = 0.3f;
     [Tooltip("Po ilu sekundach od startu pociąg rusza.")]
     [SerializeField] float startDelay = 5f;
     [Tooltip("Zapas (m) między końcem składu a początkiem trasy przy starcie.")]
     [SerializeField] float startMargin = 8f;
 
+    [Header("Strefa dachu (wykrywanie, że gracz jest z gangsterami na górze)")]
+    [Tooltip("Połowa szerokości strefy (m) od osi wagonu – tyle co dach, żeby jazda obok i po bocznej ścianie się nie liczyła.")]
+    [SerializeField] float roofHalfWidth = 1.6f;
+    [Tooltip("Dół strefy (m) nad pivotem wagonu – tuż pod powierzchnią dachu.")]
+    [SerializeField] float roofBottom = 4.4f;
+    [Tooltip("Góra strefy (m) nad pivotem wagonu – wysoki skok nad dachem nadal się liczy.")]
+    [SerializeField] float roofTop = 11f;
+
     readonly List<Transform> cars = new List<Transform>();
     readonly List<Rigidbody> bodies = new List<Rigidbody>();
+    // pozy wagonów z poprzedniego i bieżącego kroku fizyki – z nich liczymy prędkość punktów na wagonie
+    readonly List<Pose> prevPoses = new List<Pose>();
+    readonly List<Pose> poses = new List<Pose>();
     float frontDistance;
     float speed;
     float elapsed;
@@ -75,6 +86,8 @@ public class TrainController : MonoBehaviour
             }
             cars.Add(go.transform);
             bodies.Add(go.GetComponent<Rigidbody>());
+            prevPoses.Add(new Pose(go.transform.position, go.transform.rotation));
+            poses.Add(prevPoses[prevPoses.Count - 1]);
             if (i == 1 && cargoPrefab != null)
             {
                 var cargo = Instantiate(cargoPrefab, go.transform);
@@ -112,6 +125,9 @@ public class TrainController : MonoBehaviour
             if (d.sqrMagnitude < 1e-4f) continue;
             Vector3 pos = (front + rear) * 0.5f + Vector3.up * railHeight;
             Quaternion rot = Quaternion.LookRotation(d.normalized, Vector3.up);
+            var pose = new Pose(pos, rot);
+            prevPoses[i] = physics ? poses[i] : pose;   // ustawienie bez fizyki (restart) to teleport, nie ruch
+            poses[i] = pose;
             if (physics && bodies[i] != null) { bodies[i].MovePosition(pos); bodies[i].MoveRotation(rot); }
             else cars[i].SetPositionAndRotation(pos, rot);
         }
@@ -125,6 +141,47 @@ public class TrainController : MonoBehaviour
         elapsed = 0f;
         Halted = false;
         if (cars.Count > 0) Place(false);
+    }
+
+    /// <summary>
+    /// Ruch punktu na wagonie: pozioma prędkość (m/s) i prędkość obrotu wagonu (stopnie/s). False, gdy ciało nie jest wagonem.
+    /// </summary>
+    public bool TryGetPointMotion(Rigidbody body, Vector3 point, out Vector3 velocity, out float yawRate, out Transform car)
+    {
+        velocity = Vector3.zero;
+        yawRate = 0f;
+        car = null;
+        int i = body != null ? bodies.IndexOf(body) : -1;
+        if (i < 0) return false;
+        Pose from = prevPoses[i], to = poses[i];
+        Vector3 local = Quaternion.Inverse(from.rotation) * (point - from.position);
+        velocity = (to.position + to.rotation * local - point) / Time.fixedDeltaTime;
+        velocity.y = 0f;
+        yawRate = Mathf.DeltaAngle(from.rotation.eulerAngles.y, to.rotation.eulerAngles.y) / Time.fixedDeltaTime;
+        car = cars[i];
+        return true;
+    }
+
+    /// <summary>Czy punkt jest na dachu pociągu albo nad nim (strefy sąsiednich wagonów stykają się, więc przerwy też się liczą).</summary>
+    public bool IsAboveRoof(Vector3 point)
+    {
+        foreach (var c in cars)
+        {
+            Vector3 p = c.InverseTransformPoint(point);
+            if (Mathf.Abs(p.x) <= roofHalfWidth && Mathf.Abs(p.z) <= (carLength + gap) * 0.5f && p.y >= roofBottom && p.y <= roofTop) return true;
+        }
+        return false;
+    }
+
+    void OnDrawGizmos()
+    {
+        Gizmos.color = new Color(1f, 0.3f, 0.2f, 0.8f);
+        foreach (var c in cars)
+        {
+            Gizmos.matrix = c.localToWorldMatrix;
+            Gizmos.DrawWireCube(new Vector3(0f, (roofBottom + roofTop) * 0.5f, 0f), new Vector3(roofHalfWidth * 2f, roofTop - roofBottom, carLength + gap));
+        }
+        Gizmos.matrix = Matrix4x4.identity;
     }
 
     /// <summary>Najmniejsza odległość (m) od punktu do środka któregokolwiek wagonu.</summary>

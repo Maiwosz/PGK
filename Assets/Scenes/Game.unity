@@ -132,6 +132,8 @@ GameObject:
   - component: {fileID: 203959235}
   - component: {fileID: 203959234}
   - component: {fileID: 203959238}
+  - component: {fileID: 203959240}
+  - component: {fileID: 203959241}
   m_Layer: 0
   m_Name: Mission
   m_TagString: Untagged
@@ -154,6 +156,36 @@ MonoBehaviour:
   mission: {fileID: 203959235}
   turret: {fileID: 203959236}
   bike: {fileID: 1863924265}
+--- !u!114 &203959240
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 203959233}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 39a4acaa0f134d46a30873194b7666eb, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::PlayerHealth
+  bike: {fileID: 1863924265}
+--- !u!114 &203959241
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 203959233}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d39480a398e34ef58940ce504e0b0bcd, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::GangsterFire
+  bike: {fileID: 1863924265}
+  health: {fileID: 203959240}
+  turret: {fileID: 203959236}
+  train: {fileID: 876288483}
+  tracerMaterial: {fileID: 2100000, guid: 41e2e352c4d841247bdea8f6a6ee1b5b, type: 2}
 --- !u!114 &203959235
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -303,7 +335,7 @@ MonoBehaviour:
   gap: 1.2
   bogieSpacing: 11
   railHeight: 0.3
-  maxSpeedKmh: 50
+  maxSpeedKmh: 45
   acceleration: 0.3
   startDelay: 5
   startMargin: 8
@@ -777,7 +809,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 2953054206466742162, guid: 2fc4c35d6e2544b1ab13bc5cd45c38da, type: 3}
       propertyPath: grappleTrain
-      value: 0
+      value: 1
       objectReference: {fileID: 0}
     - target: {fileID: 2953054206466742162, guid: 2fc4c35d6e2544b1ab13bc5cd45c38da, type: 3}
       propertyPath: holdToGrapple

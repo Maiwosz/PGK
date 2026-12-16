@@ -11,7 +11,7 @@ using UnityEngine.InputSystem;
 [RequireComponent(typeof(Rigidbody))]
 public class BikeController : MonoBehaviour
 {
-    public enum FallKind { None, Collision, Slip }
+    public enum FallKind { None, Collision, Slip, Shot }
 
     [Header("Referencje")]
     [SerializeField] PedalDrive pedals;
@@ -168,6 +168,20 @@ public class BikeController : MonoBehaviour
     [Tooltip("Dodatkowy przechył wizualny (stopnie) podczas ślizgu.")]
     [SerializeField] float slideExtraLean = 14f;
 
+    [Header("Jazda na pociągu")]
+    [Tooltip("Jak szybko (m/s²) rower przejmuje prędkość wagonu po wylądowaniu i oddaje ją po zjechaniu na ziemię.")]
+    [SerializeField] float carryGrip = 60f;
+    [Tooltip("Prędkość (m/s) zsuwania w bok z dachu po przewróceniu się na pociągu.")]
+    [SerializeField] float fallSlideOffSpeed = 4f;
+
+    [Header("Pożyczona prędkość (hak i pociąg)")]
+    [Tooltip("Do tej prędkości (m/s) wytraca się bez pedałów nadwyżka dana przez hak lub pociąg.")]
+    [SerializeField] float borrowedFloor = 5.5f;
+    [Tooltip("Jak szybko (m/s²) znika pożyczona prędkość, gdy gracz nie pedałuje.")]
+    [SerializeField] float borrowedDrag = 3f;
+    [Tooltip("Jak szybko (m/s²) pożyczona prędkość staje się własną, gdy gracz pedałuje.")]
+    [SerializeField] float borrowedAdopt = 4f;
+
     [Header("Upadki – skutki i wstawanie")]
     [Tooltip("Hamowanie o podłoże (m/s^2), gdy rower leży.")]
     [SerializeField] float slideDeceleration = 4f;
@@ -214,6 +228,16 @@ public class BikeController : MonoBehaviour
     float slopeAccel;
     float slopePitch;
     bool grounded;
+    // Ruch podłoża (pociąg): cała logika jazdy liczy się względem niego, do prędkości fizycznej tylko go dodajemy.
+    TrainController train;
+    Rigidbody groundBody;
+    Transform carrierCar;         // wagon pod kołami (null = nieruchome podłoże albo lot)
+    Vector3 carry;                // przejęta prędkość podłoża (pozioma)
+    bool carryLocked = true;      // true = prędkość już w pełni przejęta, tylko ją śledzimy
+    Vector3 slideOff;             // zsuwanie z dachu po upadku
+    float borrowed;               // ile z obecnej prędkości (m/s) dał hak lub pociąg i jeszcze nie jest "wypedałowane"
+    float externalEntrySpeed;     // prędkość w chwili przejęcia roweru przez hak
+    bool wasExternal;
     Vector3 startPosition;
 
     [Header("Zabezpieczenie przed wypadnięciem z mapy")]
@@ -397,6 +421,7 @@ public class BikeController : MonoBehaviour
     {
         if (pedals != null) pedals.Judged += OnPedalJudged;
         rb = GetComponent<Rigidbody>();
+        train = FindFirstObjectByType<TrainController>();
         startPosition = transform.position;
         startYaw = transform.eulerAngles.y;
         yaw = startYaw;
@@ -429,6 +454,7 @@ public class BikeController : MonoBehaviour
             rb.position = safePosition + Vector3.up * 0.1f;
             rb.rotation = Quaternion.Euler(0f, safeYaw, 0f);
             rb.linearVelocity = Vector3.zero;
+            ClearCarry();
             yaw = safeYaw;
             speed = 0f;
             lastForward = Quaternion.Euler(0f, yaw, 0f) * Vector3.forward;
@@ -499,9 +525,97 @@ public class BikeController : MonoBehaviour
             groundGap = rb.position.y - refY - groundClearance - tireRadius * (1f / Mathf.Max(0.5f, hit.normal.y) - 1f);
             climbCeilingY = Mathf.Max(refY, frontGroundY) + groundClearance + climbCeilingMargin;
             groundNormal = hit.normal;
+            groundBody = hit.collider.attachedRigidbody;
             grounded = true;
         }
         else grounded = false;
+    }
+
+    // ------------------------------------------------------------ jazda na pociągu
+
+    /// <summary>Prędkość względem tego, po czym jedziemy.</summary>
+    Vector3 LocalVelocity => rb.linearVelocity - carry;
+
+    /// <summary>
+    /// Zmienia układ odniesienia, zachowując pęd: o ile rośnie przejęta prędkość wzdłuż roweru, o tyle maleje jazda
+    /// względem podłoża (nie poniżej zera – koła łapią dach), a po zjechaniu z pociągu pęd przechodzi w prędkość jazdy.
+    /// </summary>
+    void SetCarry(Vector3 next)
+    {
+        Vector3 delta = next - carry;
+        carry = next;
+        float along = Vector3.Dot(delta, Quaternion.Euler(0f, yaw, 0f) * Vector3.forward);
+        float before = speed;
+        speed = Mathf.Clamp(speed - along, Mathf.Min(speed, 0f), Mathf.Max(speed, maxSpeed));
+        if (speed > before) borrowed += speed - Mathf.Max(before, 0f);   // pęd przejęty z pociągu
+    }
+
+    /// <summary>
+    /// Prędkość z haka i pociągu jest pożyczona: na ziemi bez pedałowania szybko znika, a pedałując zatrzymuje się ją
+    /// na własność. Na dachu i w locie nic się nie dzieje.
+    /// </summary>
+    void UpdateBorrowed(float dt)
+    {
+        borrowed = Mathf.Clamp(borrowed, 0f, Mathf.Max(0f, speed - borrowedFloor));
+        if (borrowed <= 0f) return;
+        if (pedals != null && pedals.Pedalling) borrowed = Mathf.MoveTowards(borrowed, 0f, borrowedAdopt * dt);
+        else if (grounded && carrierCar == null && !fallen && dashTimer <= 0f)
+        {
+            float loss = Mathf.Min(borrowed, borrowedDrag * dt);
+            speed -= loss;
+            borrowed -= loss;
+        }
+    }
+
+    void UpdateCarry(float dt)
+    {
+        if (Towed)
+        {
+            // Holowanie: lina przekazuje pęd pociągu, także po ziemi.
+            carrierCar = null;
+            carryLocked = false;
+            SetCarry(Vector3.MoveTowards(carry, tetherVelocity, TowAcceleration * dt));
+            return;
+        }
+        if (!grounded)
+        {
+            // W locie pęd zostaje (skok nad dachem nie gubi pociągu).
+            carrierCar = null;
+            carryLocked = false;
+            return;
+        }
+
+        Vector3 target = Vector3.zero;
+        float turn = 0f;
+        Transform car = null;
+        bool onCar = train != null && train.TryGetPointMotion(groundBody, rb.position, out target, out turn, out car);
+        if (onCar != (carrierCar != null)) carryLocked = false;
+        carrierCar = onCar ? car : null;
+        if (!onCar && fallen) slideOff = Vector3.zero;   // zsunął się na ziemię
+
+        if (onCar) yaw += turn * dt;                      // obracamy się razem z wagonem na łukach
+        if (carryLocked) carry = target;
+        else
+        {
+            SetCarry(Vector3.MoveTowards(carry, target, carryGrip * dt));
+            carryLocked = (carry - target).sqrMagnitude < 0.01f;
+        }
+    }
+
+    /// <summary>Ruch ściany: wagon niesie, wszystko inne stoi.</summary>
+    Vector3 WallMotion(RaycastHit hit, out float yawRateDeg)
+    {
+        yawRateDeg = 0f;
+        if (train != null && train.TryGetPointMotion(hit.collider.attachedRigidbody, hit.point, out Vector3 v, out yawRateDeg, out _)) return v;
+        return Vector3.zero;
+    }
+
+    void ClearCarry()
+    {
+        carry = slideOff = Vector3.zero;
+        borrowed = 0f;
+        carrierCar = null;
+        carryLocked = true;
     }
 
     void OnCollisionEnter(Collision collision) => RecordWallContact(collision);
@@ -567,7 +681,9 @@ public class BikeController : MonoBehaviour
     void AttachToWall()
     {
         Vector3 n = wallNormal;
-        Vector3 v = rb.linearVelocity;
+        // Ściana wagonu niesie jak dach: najpierw przechodzimy do jej układu, potem liczymy pęd.
+        if (CastToWall(WallRayOrigin, -n, 2f, out var wallHit)) SetCarry(WallMotion(wallHit, out _));
+        Vector3 v = LocalVelocity;
         Vector3 fwd = Quaternion.Euler(0f, yaw, 0f) * Vector3.forward;
         Vector3 tangent = Vector3.Cross(Vector3.up, n).normalized;
         if (Vector3.Dot(tangent, fwd) < 0f) tangent = -tangent;
@@ -609,7 +725,8 @@ public class BikeController : MonoBehaviour
             Move(dt);
             return;
         }
-        Vector3 n = hit.normal;
+        carry = WallMotion(hit, out float wallYawRate);
+        Vector3 n = Quaternion.Euler(0f, wallYawRate * dt, 0f) * hit.normal;
         n.y = 0f;
         n.Normalize();
         Vector3 tangent = Vector3.Cross(Vector3.up, n).normalized;
@@ -657,7 +774,7 @@ public class BikeController : MonoBehaviour
         rb.useGravity = false;
         rb.MoveRotation(Quaternion.Euler(0f, yaw, 0f));
         rb.angularVelocity = Vector3.zero;
-        rb.linearVelocity = ApplyTether(v, dt);   // lina haka działa też podczas jazdy po ścianie
+        rb.linearVelocity = ApplyTether(v + carry, dt);   // lina haka działa też podczas jazdy po ścianie
         lastForward = dir;
 
         if (jumpBufferTimer > 0f && jumpCooldownTimer <= 0f)
@@ -670,7 +787,7 @@ public class BikeController : MonoBehaviour
     /// <summary>Puszczenie ściany bez skoku: pęd poziomy przechodzi na model roweru w locie.</summary>
     void DetachFromWall(bool fromEdge)
     {
-        Vector3 v = rb.linearVelocity;
+        Vector3 v = LocalVelocity;
         Vector3 fwd = Quaternion.Euler(0f, yaw, 0f) * Vector3.forward;
         speed = Mathf.Clamp(Vector3.Dot(new Vector3(v.x, 0f, v.z), fwd), 0f, maxSpeed);
         preWallSpeed = speed;
@@ -726,7 +843,7 @@ public class BikeController : MonoBehaviour
         if (!airborne || fallen || controlLocked || onWall || wallBounceCooldownTimer > 0f || wallAssistHorizon <= 0f) return;
 
         Vector3 origin = WallRayOrigin;
-        Vector3 v = rb.linearVelocity;
+        Vector3 v = LocalVelocity;
         Vector3 flatV = new Vector3(v.x, 0f, v.z);
         Vector3 fwd = Quaternion.Euler(0f, yaw, 0f) * Vector3.forward;
         Vector3 right = Quaternion.Euler(0f, yaw, 0f) * Vector3.right;
@@ -820,7 +937,7 @@ public class BikeController : MonoBehaviour
         TrackSafePosition(dt);
         // Dash ładuje się czasem w locie i na ścianie (tylko w ruchu), także na haku.
         if (pedals != null)
-            pedals.UpdateMovementCharge(dt, airborne && !onWall && !fallen, onWall && !fallen, rb.linearVelocity.magnitude);
+            pedals.UpdateMovementCharge(dt, airborne && !onWall && !fallen, onWall && !fallen, LocalVelocity.magnitude);
 
         if (externalVelocity.HasValue && !fallen && !controlLocked)
         {
@@ -833,6 +950,8 @@ public class BikeController : MonoBehaviour
             MoveExternal(externalVelocity.Value);
             return;
         }
+        if (!onWall) { UpdateCarry(dt); UpdateBorrowed(dt); }
+        wasExternal = false;
         DecayPedalGrip(dt);
         UpdateDash(dt);
 
@@ -846,7 +965,7 @@ public class BikeController : MonoBehaviour
             return;
         }
 
-        Vector3 vel = rb.linearVelocity;
+        Vector3 vel = LocalVelocity;
         float actual = Vector3.Dot(vel, lastForward);
 
         climbing = false;
@@ -1097,7 +1216,7 @@ public class BikeController : MonoBehaviour
             if (wasClimbing && speed < rampLaunchSpeed) v.y = Mathf.Min(v.y, 0.3f);
         }
         wasClimbing = climbing;
-        rb.linearVelocity = ApplyTether(v, dt);
+        rb.linearVelocity = ApplyTether(v + carry + slideOff, dt);
         lastForward = dir;
     }
 
@@ -1127,8 +1246,9 @@ public class BikeController : MonoBehaviour
     /// Usunięta w ostatnim kroku prędkość jest dostępna w <see cref="TetherOutwardSpeed"/> (do zerwania liny przy
     /// szarpnięciu). null zdejmuje uwięź. Wywołuj z FixedUpdate co krok, jeśli zaczep się porusza.
     /// </summary>
-    public void SetTether(Vector3? anchor, float length = 0f)
+    public void SetTether(Vector3? anchor, float length = 0f, Vector3 anchorVelocity = default)
     {
+        tetherVelocity = anchor.HasValue ? anchorVelocity : Vector3.zero;
         tetherAnchor = anchor;
         tetherLength = Mathf.Max(0.01f, length);
         if (!anchor.HasValue) TetherOutwardSpeed = 0f;
@@ -1136,6 +1256,13 @@ public class BikeController : MonoBehaviour
 
     /// <summary>Prędkość (m/s) "od zaczepu", którą uwięź zatrzymała w ostatnim kroku fizyki - siła szarpnięcia liny.</summary>
     public float TetherOutwardSpeed { get; private set; }
+
+    Vector3 tetherVelocity;       // prędkość zaczepu (pociąg)
+    const float TowAcceleration = 30f;    // m/s² – jak szybko napięta lina na pociągu nadaje swoją prędkość
+    const float TowJerkLimit = 5f;        // m/s – tyle "od zaczepu" lina na pociągu zatrzymuje od razu
+
+    bool TetherMoving => tetherAnchor.HasValue && tetherVelocity.sqrMagnitude > 1f;
+    bool Towed => TetherMoving && Vector3.Distance(rb.position, tetherAnchor.Value) >= tetherLength - 0.1f;
 
     Vector3 ApplyTether(Vector3 v, float dt)
     {
@@ -1147,11 +1274,13 @@ public class BikeController : MonoBehaviour
         if (dist < 1e-4f || dist < tetherLength - 0.01f) return v;   // lina luźna
 
         Vector3 dir = toAnchor / dist;
-        float outward = -Vector3.Dot(v, dir);
+        float outward = -Vector3.Dot(v - tetherVelocity, dir);
         if (outward > 0f)
         {
-            v += dir * outward;
-            TetherOutwardSpeed = outward;
+            // Zaczep na pociągu: bez szarpnięcia – resztę prędkości rower przejmuje stopniowo (UpdateCarry).
+            bool moving = TetherMoving;
+            v += dir * (moving ? Mathf.Min(outward, TowJerkLimit) : outward);
+            if (!moving) TetherOutwardSpeed = outward;
         }
         // Korekta, gdy rower już jest za daleko (np. po kolizji): łagodnie z powrotem na długość liny.
         float excess = dist - tetherLength;
@@ -1185,7 +1314,14 @@ public class BikeController : MonoBehaviour
 
         // Prędkość jazdy = składowa wzdłuż kierunku roweru: HUD/FOV pokazują ruch, a po oddaniu sterowania test
         // zderzeń (porównanie z faktyczną prędkością wzdłuż lastForward) nie widzi skoku i nie przewraca roweru.
-        speed = Mathf.Clamp(Vector3.Dot(v, forward), 0f, maxSpeed);
+        // Po puszczeniu przy pociągu pęd liczymy względem niego.
+        carry = tetherVelocity;
+        carrierCar = null;
+        carryLocked = false;
+        slideOff = Vector3.zero;
+        if (!wasExternal) { externalEntrySpeed = Mathf.Max(0f, speed); wasExternal = true; }
+        speed = Mathf.Clamp(Vector3.Dot(v - carry, forward), 0f, maxSpeed);
+        borrowed = Mathf.Max(borrowed, speed - Mathf.Max(externalEntrySpeed, borrowedFloor));
         lastForward = forward;
         gripLoad = 0f;
         climbing = wasClimbing = false;
@@ -1265,6 +1401,15 @@ public class BikeController : MonoBehaviour
         jumpPitch = landDip = lastAirVelY = preWallSpeed = 0f;
         fallText = description;
 
+        // Upadek na pociągu: rower zsuwa się z dachu w stronę bliższej krawędzi.
+        if (carrierCar != null)
+        {
+            Vector3 right = carrierCar.right;
+            float off = Vector3.Dot(rb.position - carrierCar.position, right);
+            if (Mathf.Abs(off) < 0.2f) off = Vector3.Dot(transform.right, right) * fallSide;
+            slideOff = right * (off < 0f ? -fallSlideOffSpeed : fallSlideOffSpeed);
+        }
+
         if (pedals != null)
         {
             pedals.Interrupt(fallStaminaLoss);
@@ -1279,9 +1424,16 @@ public class BikeController : MonoBehaviour
         Logged?.Invoke($"fall {kind} v={atSpeed * 3.6f:0.0}km/h {description}");
     }
 
+    /// <summary>Przewraca rower z zewnętrznej przyczyny (np. postrzał); wstaje się jak po zwykłym upadku.</summary>
+    public void KnockDown(string description)
+    {
+        if (!fallen && !controlLocked) Fall(FallKind.Shot, 1f, description, Speed);
+    }
+
     void StandUp()
     {
         fallen = false;
+        slideOff = Vector3.zero;
         standProgress = 0f;
         if (pedals != null) pedals.enabled = !controlLocked;
         if (steering != null) steering.enabled = !controlLocked;
@@ -1474,6 +1626,7 @@ public class BikeController : MonoBehaviour
         rb.position = startPosition;
         rb.rotation = Quaternion.Euler(0f, yaw, 0f);
         rb.linearVelocity = Vector3.zero;
+        ClearCarry();
         rb.angularVelocity = Vector3.zero;
         if (pedals != null) { pedals.enabled = !controlLocked; pedals.ResetState(); }
         if (steering != null) { steering.enabled = !controlLocked; steering.ResetSteering(); }

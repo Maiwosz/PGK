@@ -68,6 +68,7 @@ public class AutoTurret : MonoBehaviour
     // stabilność jazdy
     float stability = 1f;        // 1 = płynna jazda, 0 = rower mocno rzuca
     float disturbance;
+    float shake;                 // zakłócenie od postrzału – opada wolniej niż to od jazdy
     float prevSteer, prevSpeed, prevVy;
     bool havePrev;
     Rigidbody bikeBody;
@@ -172,6 +173,7 @@ public class AutoTurret : MonoBehaviour
         burstLeft = 0;
         pause = 0f;
         disturbance = 0f;
+        shake = 0f;
         stability = 1f;
         havePrev = false;
         lostTimer = 0f;
@@ -279,8 +281,12 @@ public class AutoTurret : MonoBehaviour
         }
         float rate = raw > disturbance ? 12f : 2.2f;
         disturbance = Mathf.Lerp(disturbance, raw, 1f - Mathf.Exp(-rate * dt));
-        stability = 1f - disturbance;
+        shake = Mathf.MoveTowards(shake, 0f, 0.6f * dt);
+        stability = 1f - Mathf.Max(disturbance, shake);
     }
+
+    /// <summary>Zakłóca celowanie z zewnątrz (rowerzysta oberwał).</summary>
+    public void Shake(float amount) => shake = Mathf.Clamp01(Mathf.Max(shake, amount));
 
     /// <summary>Wybiera cel: trzyma obecny, dopóki widoczny; w przeciwnym razie najbliższy widoczny w zasięgu.</summary>
     void Scan()

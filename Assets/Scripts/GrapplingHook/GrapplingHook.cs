@@ -104,7 +104,11 @@ public class GrapplingHook : MonoBehaviour
     [Tooltip("Warstwy, w które może się wbić grot.")]
     [SerializeField] LayerMask grappleMask = ~0;
     [Tooltip("Czy grot może się wbić w pociąg (lokomotywę, wagony i to, co na nich jest). Odznaczone = grot odbija się od pociągu i lina znika.")]
-    [SerializeField] bool grappleTrain = false;
+    [SerializeField] bool grappleTrain = true;
+    [Tooltip("O ile (m) lina zaczepiona o pociąg może się chwilowo rozciągnąć, zanim rower nabierze jego prędkości.")]
+    [SerializeField, Min(2f)] float trainRopeSlack = 8f;
+    [Tooltip("Po tylu sekundach od wbicia w pociąg lina pęka, chyba że właśnie przyciąga (bez holowania w nieskończoność).")]
+    [SerializeField, Min(0f)] float trainHoldTime = 2f;
     [Tooltip("Zaznaczone = po wbiciu grota trzeba ponownie kliknąć PPM, żeby zacząć przyciąganie; odznaczone = wystarczy dalej trzymać PPM od strzału.")]
     [SerializeField] bool pullRequiresNewClick = true;
     [Tooltip("Sterowanie alternatywne: wciśnięcie PPM wystrzeliwuje linę, dalsze trzymanie - lot i po wbiciu grota automatyczne przyciąganie, " +
@@ -114,8 +118,16 @@ public class GrapplingHook : MonoBehaviour
     [SerializeField, Min(0.01f)] float clickMaxDuration = 0.2f;
 
     [Header("Przyciąganie")]
-    [Tooltip("Najwyższa prędkość przyciągania roweru (m/s).")]
-    [SerializeField, Min(0.1f)] float pullSpeed = 16f;
+    [Tooltip("Prędkość (m/s) dodawana przez hak do obecnej prędkości roweru, gdy stoi; maleje liniowo z prędkością.")]
+    [SerializeField, Min(0f)] float pullBonus = 5f;
+    [Tooltip("Od tej prędkości (m/s) hak nic nie dodaje, tylko utrzymuje pęd – samym hakiem nie da się jechać szybciej.")]
+    [SerializeField, Min(0.1f)] float bonusFadeSpeed = 10f;
+    [Tooltip("Najmniejsza prędkość przyciągania (m/s, względem wagonu) przy zaczepie o pociąg – żeby dało się wejść na dach.")]
+    [SerializeField, Min(0f)] float trainMinPullSpeed = 8f;
+    [Tooltip("Prędkość (m/s) powrotu kotwiczki: czas powrotu zależy od odległości; dopóki nie wróci, nie da się strzelić.")]
+    [SerializeField, Min(1f)] float ropeReturnSpeed = 40f;
+    [Tooltip("Najkrótszy czas powrotu (s), także z bliska.")]
+    [SerializeField, Min(0f)] float minRetractTime = 0.25f;
     [Tooltip("Jak szybko rower rozpędza się do prędkości przyciągania i zmienia kierunek ruchu (m/s^2).")]
     [SerializeField, Min(0.1f)] float pullAcceleration = 150f;
     [Tooltip("Hamowanie przy celu: prędkość przyciągania nie przekracza odległości od celu razy ta wartość (1/s).")]
@@ -123,7 +135,7 @@ public class GrapplingHook : MonoBehaviour
     [Tooltip("Odległość (m) środka roweru od punktu zaczepienia, przy której rower jest uznany za dociągnięty - lina znika.")]
     [SerializeField, Min(0.1f)] float arriveDistance = 1.5f;
     [Tooltip("Jeśli podczas przyciągania rower przez tyle sekund nie zbliży się do celu (np. oparł się o ścianę pod zaczepem), lina znika.")]
-    [SerializeField, Min(0.05f)] float stallTime = 0.4f;
+    [SerializeField, Min(0.05f)] float stallTime = 0.2f;
     [Tooltip("Czy podczas przyciągania rower obraca się przodem w stronę zaczepu.")]
     [SerializeField] bool turnTowardAnchor = true;
     [Tooltip("Pozioma prędkość (m/s), od której rower zaczyna się obracać w stronę zaczepu.")]
@@ -193,9 +205,11 @@ public class GrapplingHook : MonoBehaviour
     float headTravelled;
     Transform anchorTransform;
     Vector3 anchorLocal;
+    Rigidbody anchorBody;         // ciało pod zaczepem (wagon = zaczep się porusza)
     Vector3 anchorWorld;
     // Bieżąca długość liny (m): ustalana przy wbiciu, potem tylko maleje.
     float ropeLength;
+    float attachTime;
     // Przyciąganie: czy PPM po wbiciu grota został kliknięty (pullArmed) i jest trzymany (pullHeld - ustawiane
     // w LateUpdate, czytane w FixedUpdate), czy rower jest przyciągany i wykrywanie utknięcia.
     bool pullArmed;
@@ -203,6 +217,13 @@ public class GrapplingHook : MonoBehaviour
     // Czas (Time.time) wciśnięcia PPM przy wbitym grocie - do odróżnienia kliknięcia (zerwanie) od trzymania.
     float pullPressTime = float.NegativeInfinity;
     bool pulling;
+    float pullTargetSpeed;        // ustalana przy starcie przyciągania z prędkości, z jaką się jechało
+    // Powrót kotwiczki (cooldown): dopóki nie wróci, nie można strzelić.
+    bool retracting;
+    float retractProgress, retractDuration;
+    Vector3 retractFrom;
+    AudioSource readyAudio;
+    AudioClip readyClip;
     float bestPullDistance;
     float stallTimer;
 
@@ -338,7 +359,7 @@ public class GrapplingHook : MonoBehaviour
             {
                 // Sterowanie alternatywne: wciśnięcie PPM = strzał, trzymanie = lot i (po wbiciu) przyciąganie,
                 // puszczenie PPM = zerwanie liny na każdym etapie.
-                if (mouse.rightButton.wasPressedThisFrame && rope == RopeState.None && Time.time >= nextFireTime)
+                if (mouse.rightButton.wasPressedThisFrame && rope == RopeState.None && !retracting && Time.time >= nextFireTime)
                 {
                     nextFireTime = Time.time + fireInterval;
                     Fire();
@@ -358,7 +379,7 @@ public class GrapplingHook : MonoBehaviour
                     pullArmed = true;
                     pullPressTime = Time.time;
                 }
-                else if (rope == RopeState.None && Time.time >= nextFireTime)
+                else if (rope == RopeState.None && !retracting && Time.time >= nextFireTime)
                 {
                     nextFireTime = Time.time + fireInterval;
                     Fire();
@@ -376,6 +397,7 @@ public class GrapplingHook : MonoBehaviour
         }
 
         if (rope == RopeState.Flying) UpdateFlight(Time.deltaTime);
+        if (retracting) UpdateRetract(Time.deltaTime);
         UpdateRopeVisual();
 
         if (returning) UpdateReturn();
@@ -406,7 +428,14 @@ public class GrapplingHook : MonoBehaviour
 
         // Szarpnięcie: rower w ostatnim kroku próbował odjechać od zaczepu szybciej niż ropeBreakSpeed - lina pęka.
         // Duża nadwyżka długości = rower został przeniesiony (reset, powrót po wypadnięciu z mapy) - też koniec liny.
-        if (bike.TetherOutwardSpeed > ropeBreakSpeed || dist > ropeLength + 2f)
+        // Ruchomy zaczep (pociąg): lina nie pęka od szarpnięcia, tylko holuje – ma większy zapas długości.
+        Vector3 anchorVelocity = AnchorVelocity(out bool moving);
+        if (moving && !pullHeld && Time.time - attachTime > trainHoldTime)
+        {
+            BreakRope();
+            return;
+        }
+        if (bike.TetherOutwardSpeed > ropeBreakSpeed || dist > ropeLength + (moving ? trainRopeSlack : 2f))
         {
             BreakRope();
             return;
@@ -422,7 +451,7 @@ public class GrapplingHook : MonoBehaviour
         // Lina nie wydłuża się: jej długość tylko maleje (zwijanie przy zbliżaniu się do zaczepu),
         // a rower nie może odjechać dalej niż ta długość.
         ropeLength = Mathf.Min(ropeLength, dist);
-        bike.SetTether(anchorWorld, ropeLength);
+        bike.SetTether(anchorWorld, ropeLength, anchorVelocity);
 
         if (!pullHeld)
         {
@@ -436,10 +465,14 @@ public class GrapplingHook : MonoBehaviour
             pulling = true;
             bestPullDistance = dist;
             stallTimer = 0f;
+            // Hak przenosi pęd i dodaje niewiele – tym mniej, im szybciej się już jedzie.
+            float entry = (bikeBody.linearVelocity - anchorVelocity).magnitude;
+            pullTargetSpeed = entry + pullBonus * Mathf.Clamp01(1f - entry / bonusFadeSpeed);
+            if (moving) pullTargetSpeed = Mathf.Max(pullTargetSpeed, trainMinPullSpeed);
         }
 
-        float speed = Mathf.Min(pullSpeed, dist * arrivalSlowdown);
-        Vector3 desired = toAnchor / dist * speed;
+        float speed = Mathf.Min(pullTargetSpeed, dist * arrivalSlowdown);
+        Vector3 desired = anchorVelocity + toAnchor / dist * speed;   // prędkość przyciągania liczona względem zaczepu
         Vector3 velocity = Vector3.MoveTowards(bikeBody.linearVelocity, desired, pullAcceleration * dt);
 
         // Obrót roweru w stronę zaczepu: dopiero od turnMinSpeed (poziomej), płynnie narastający do pełnego
@@ -467,6 +500,8 @@ public class GrapplingHook : MonoBehaviour
     void OnDisable()
     {
         BreakRope();
+        retracting = false;
+        UpdateRopeVisual();
         if (state == State.Grabbed) EndGrab();
         SetState(State.Idle);
         SetCursorHidden(false);
@@ -678,8 +713,10 @@ public class GrapplingHook : MonoBehaviour
             }
 
             rope = RopeState.Attached;
+            attachTime = Time.time;
             headPos = hit.point;
             anchorTransform = hit.collider.transform;
+            anchorBody = hit.collider.attachedRigidbody;
             anchorLocal = anchorTransform.InverseTransformPoint(hit.point);
             anchorWorld = hit.point;
             // Długość liny = odległość roweru od zaczepu w chwili wbicia (dalej już tylko maleje).
@@ -695,6 +732,18 @@ public class GrapplingHook : MonoBehaviour
         headTravelled += step;
         if (headTravelled >= maxRopeLength - 1e-4f) BreakRope();
     }
+
+    /// <summary>Pozioma prędkość zaczepu: niezerowa tylko na pociągu.</summary>
+    Vector3 AnchorVelocity(out bool onTrain)
+    {
+        onTrain = false;
+        if (trainController == null) trainController = FindFirstObjectByType<TrainController>();
+        if (trainController == null || !trainController.TryGetPointMotion(anchorBody, anchorWorld, out Vector3 v, out _, out _)) return Vector3.zero;
+        onTrain = true;
+        return v;
+    }
+
+    TrainController trainController;
 
     bool RaycastRope(Vector3 origin, Vector3 dir, float distance, out RaycastHit best)
     {
@@ -746,6 +795,13 @@ public class GrapplingHook : MonoBehaviour
     /// <summary>Usuwa linę (zerwanie, dociągnięcie albo chybienie) i oddaje rowerowi sterowanie prędkością.</summary>
     void BreakRope()
     {
+        if (rope != RopeState.None)
+        {
+            retracting = true;
+            retractProgress = 0f;
+            retractFrom = headPos;
+            retractDuration = Mathf.Max(minRetractTime, Vector3.Distance(headPos, MuzzlePosition) / ropeReturnSpeed);
+        }
         rope = RopeState.None;
         anchorTransform = null;
         pullArmed = false;
@@ -753,6 +809,26 @@ public class GrapplingHook : MonoBehaviour
         StopPull();
         if (bike != null) bike.SetTether(null);
         UpdateRopeVisual();
+    }
+
+    /// <summary>Kotwiczka wraca do wylotu ze stałą prędkością, od razu po zerwaniu; po dotarciu klik i hak jest znów gotowy.</summary>
+    void UpdateRetract(float dt)
+    {
+        retractProgress += dt / Mathf.Max(0.01f, retractDuration);
+        if (retractProgress < 1f)
+        {
+            headPos = Vector3.Lerp(retractFrom, MuzzlePosition, retractProgress);
+            return;
+        }
+        retracting = false;
+        if (readyAudio == null)
+        {
+            readyAudio = gameObject.AddComponent<AudioSource>();
+            readyAudio.spatialBlend = 0f;
+            readyAudio.playOnAwake = false;
+            readyClip = ProcAudio.Tick(0.05f);
+        }
+        readyAudio.PlayOneShot(readyClip, GameSettings.EffectsGain);
     }
 
     /// <summary>Kończy przyciąganie i oddaje rowerowi sterowanie prędkością.</summary>
@@ -765,7 +841,7 @@ public class GrapplingHook : MonoBehaviour
     /// <summary>Rysuje linę od wylotu do grota i chowa grot z modelu, gdy jest wystrzelony.</summary>
     void UpdateRopeVisual()
     {
-        bool visible = rope != RopeState.None;
+        bool visible = rope != RopeState.None || retracting;
         if (hookParts != null)
             foreach (var r in hookParts)
                 if (r != null) r.enabled = !visible;

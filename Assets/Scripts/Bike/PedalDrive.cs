@@ -380,6 +380,8 @@ public class PedalDrive : MonoBehaviour
     // ---- stamina
 
     public float Stamina => stamina;
+    /// <summary>Czy gracz właśnie pedałuje (z krótkim zapasem na przerwę między pchnięciami).</summary>
+    public bool Pedalling => Time.time - lastEffortTime < 0.8f;
     public float StaminaTrend { get; private set; }
     public float PedalSpeedFactor =>
         Mathf.Lerp(minPedalSpeedFactor, 1f, Mathf.Clamp01(stamina / penaltyStartStamina));

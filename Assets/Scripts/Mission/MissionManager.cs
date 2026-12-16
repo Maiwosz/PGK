@@ -179,6 +179,8 @@ public class MissionManager : MonoBehaviour
         foreach (var g in Gangster.All) g.ResetState();
         if (turret != null) turret.ResetTurret();
         if (gun != null) gun.ResetStats();
+        if (TryGetComponent(out PlayerHealth health)) health.ResetState();
+        if (TryGetComponent(out GangsterFire fire)) fire.ResetState();
         BeginRun();
     }
 
