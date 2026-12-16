@@ -12,7 +12,7 @@ public class Gangster : MonoBehaviour
     /// <summary>Wywoływane po zabiciu gangstera (dla statystyk misji).</summary>
     public static event Action<Gangster> AnyDied;
 
-    [SerializeField] float maxHealth = 100f;
+    [SerializeField] float maxHealth = 67f;
     [Tooltip("Środek tułowia – tu celuje wieżyczka.")]
     [SerializeField] Transform aimPoint;
     [SerializeField] Renderer[] renderers;

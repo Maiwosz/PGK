@@ -28,7 +28,7 @@ public class BikeController : MonoBehaviour
     [SerializeField] float airDrag = 0.0035f;           // m/s^2 na (m/s)^2
     [SerializeField] float maxSpeed = 25f;
 
-    [Header("Hamulec (Lewy Alt)")]
+    [Header("Hamulec (S)")]
     [Tooltip("Hamowanie przy wciśniętym hamulcu (m/s^2). Dawniej przód 6,5 + tył 3,5 po jednym na uchwyt.")]
     [SerializeField] float brakeDeceleration = 8f;
 
@@ -174,13 +174,17 @@ public class BikeController : MonoBehaviour
     [Tooltip("Prędkość (m/s) zsuwania w bok z dachu po przewróceniu się na pociągu.")]
     [SerializeField] float fallSlideOffSpeed = 4f;
 
-    [Header("Pożyczona prędkość (hak i pociąg)")]
-    [Tooltip("Do tej prędkości (m/s) wytraca się bez pedałów nadwyżka dana przez hak lub pociąg.")]
-    [SerializeField] float borrowedFloor = 5.5f;
-    [Tooltip("Jak szybko (m/s²) znika pożyczona prędkość, gdy gracz nie pedałuje.")]
-    [SerializeField] float borrowedDrag = 3f;
-    [Tooltip("Jak szybko (m/s²) pożyczona prędkość staje się własną, gdy gracz pedałuje.")]
-    [SerializeField] float borrowedAdopt = 4f;
+    [Header("Wytracanie nadmiaru prędkości")]
+    [Tooltip("Do tej prędkości (m/s; 8,06 = 29 km/h) rower toczy się z normalnymi, słabymi oporami.")]
+    [SerializeField] float coastLimit = 8.06f;
+    [Tooltip("Jak mocno zbijana jest nadwyżka ponad próg: spadek (m/s²) = nadwyżka (m/s) × ta wartość.")]
+    [SerializeField] float overspeedDamping = 1.6f;
+
+    [Header("Prędkość z pedałów")]
+    [Tooltip("Od tej prędkości (m/s; 6,94 = 25 km/h) siła pedałów zaczyna wygasać...")]
+    [SerializeField] float pedalFadeStart = 6.94f;
+    [Tooltip("...a od tej (m/s; 8,06 = 29 km/h) pedały już nie pchają. Szybciej da się tylko dashem, hakiem albo z górki.")]
+    [SerializeField] float pedalTopSpeed = 8.06f;
 
     [Header("Upadki – skutki i wstawanie")]
     [Tooltip("Hamowanie o podłoże (m/s^2), gdy rower leży.")]
@@ -235,9 +239,6 @@ public class BikeController : MonoBehaviour
     Vector3 carry;                // przejęta prędkość podłoża (pozioma)
     bool carryLocked = true;      // true = prędkość już w pełni przejęta, tylko ją śledzimy
     Vector3 slideOff;             // zsuwanie z dachu po upadku
-    float borrowed;               // ile z obecnej prędkości (m/s) dał hak lub pociąg i jeszcze nie jest "wypedałowane"
-    float externalEntrySpeed;     // prędkość w chwili przejęcia roweru przez hak
-    bool wasExternal;
     Vector3 startPosition;
 
     [Header("Zabezpieczenie przed wypadnięciem z mapy")]
@@ -546,26 +547,17 @@ public class BikeController : MonoBehaviour
         Vector3 delta = next - carry;
         carry = next;
         float along = Vector3.Dot(delta, Quaternion.Euler(0f, yaw, 0f) * Vector3.forward);
-        float before = speed;
         speed = Mathf.Clamp(speed - along, Mathf.Min(speed, 0f), Mathf.Max(speed, maxSpeed));
-        if (speed > before) borrowed += speed - Mathf.Max(before, 0f);   // pęd przejęty z pociągu
     }
 
     /// <summary>
-    /// Prędkość z haka i pociągu jest pożyczona: na ziemi bez pedałowania szybko znika, a pedałując zatrzymuje się ją
-    /// na własność. Na dachu i w locie nic się nie dzieje.
+    /// Na ziemi nadwyżka ponad próg szybko się przepala (bez względu na to, skąd się wzięła: dash, hak, pociąg, zjazd).
+    /// Pedały same do progu nie sięgają (patrz pedalFadeStart / pedalTopSpeed). Na dachu i w locie nic się nie dzieje.
     /// </summary>
-    void UpdateBorrowed(float dt)
+    void LimitCoasting(float dt)
     {
-        borrowed = Mathf.Clamp(borrowed, 0f, Mathf.Max(0f, speed - borrowedFloor));
-        if (borrowed <= 0f) return;
-        if (pedals != null && pedals.Pedalling) borrowed = Mathf.MoveTowards(borrowed, 0f, borrowedAdopt * dt);
-        else if (grounded && carrierCar == null && !fallen && dashTimer <= 0f)
-        {
-            float loss = Mathf.Min(borrowed, borrowedDrag * dt);
-            speed -= loss;
-            borrowed -= loss;
-        }
+        if (speed <= coastLimit || !grounded || carrierCar != null || fallen || dashTimer > 0f) return;
+        speed = coastLimit + (speed - coastLimit) * Mathf.Exp(-overspeedDamping * dt);   // im bliżej progu, tym łagodniej
     }
 
     void UpdateCarry(float dt)
@@ -614,7 +606,6 @@ public class BikeController : MonoBehaviour
     void ClearCarry()
     {
         carry = slideOff = Vector3.zero;
-        borrowed = 0f;
         carrierCar = null;
         carryLocked = true;
     }
@@ -951,8 +942,7 @@ public class BikeController : MonoBehaviour
             MoveExternal(externalVelocity.Value);
             return;
         }
-        if (!onWall) { UpdateCarry(dt); UpdateBorrowed(dt); }
-        wasExternal = false;
+        if (!onWall) { UpdateCarry(dt); LimitCoasting(dt); }
         DecayPedalGrip(dt);
         UpdateDash(dt);
 
@@ -1019,6 +1009,7 @@ public class BikeController : MonoBehaviour
         }
 
         float drive = pedals != null ? pedals.GetDriveAcceleration(Mathf.Max(0f, speed)) : 0f;
+        drive *= Mathf.InverseLerp(pedalTopSpeed, pedalFadeStart, speed);   // pedały nie rozpędzają powyżej pedalTopSpeed
         float brake = Braking ? brakeDeceleration : 0f;
 
         if (dashTimer > 0f)
@@ -1320,9 +1311,7 @@ public class BikeController : MonoBehaviour
         carrierCar = null;
         carryLocked = false;
         slideOff = Vector3.zero;
-        if (!wasExternal) { externalEntrySpeed = Mathf.Max(0f, speed); wasExternal = true; }
         speed = Mathf.Clamp(Vector3.Dot(v - carry, forward), 0f, maxSpeed);
-        borrowed = Mathf.Max(borrowed, speed - Mathf.Max(externalEntrySpeed, borrowedFloor));
         lastForward = forward;
         gripLoad = 0f;
         climbing = wasClimbing = false;
@@ -1626,6 +1615,8 @@ public class BikeController : MonoBehaviour
         lastForward = Quaternion.Euler(0f, yaw, 0f) * Vector3.forward;
         rb.position = startPosition;
         rb.rotation = Quaternion.Euler(0f, yaw, 0f);
+        // Transform od razu, nie dopiero w kroku fizyki: restart misji czyta z niego punkt startu.
+        transform.SetPositionAndRotation(startPosition, rb.rotation);
         rb.linearVelocity = Vector3.zero;
         ClearCarry();
         rb.angularVelocity = Vector3.zero;

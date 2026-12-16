@@ -18,7 +18,7 @@ public static class GameSettings
     static readonly float[] VolumeDefaults = { 0.8f, 0.8f, 0.8f, 0.6f, 0.9f };
     static readonly float[] volumes = new float[5];
 
-    static readonly Key[] KeyDefaults = { Key.A, Key.D, Key.E, Key.Q, Key.LeftAlt, Key.S, Key.R, Key.Space, Key.LeftShift };
+    static readonly Key[] KeyDefaults = { Key.A, Key.D, Key.E, Key.Q, Key.S, Key.S, Key.R, Key.Space, Key.LeftShift };
     static readonly Key[] keys = new Key[KeyDefaults.Length];
     const string KeyPrefix = "key_";
     const string ModeKey = "pedal_mode";

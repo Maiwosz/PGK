@@ -33,6 +33,7 @@ public class GhostRunData
     }
 }
 
+[DefaultExecutionOrder(200)]   // po MissionManager: duch rusza w tej samej klatce, w której rusza misja
 public class Ghost : MonoBehaviour
 {
     public enum Role
@@ -166,10 +167,6 @@ public class Ghost : MonoBehaviour
         {
             UpdateRecorder();
         }
-        else
-        {
-            UpdatePlayer();
-        }
     }
 
     private void UpdateRecorder()
@@ -268,6 +265,13 @@ public class Ghost : MonoBehaviour
         {
             RecordSample(_nextSampleTime);
             _nextSampleTime += sampleInterval;
+        }
+
+        // Duchy nie mają własnego zegara – pokazują dokładnie czas bieżącej próby.
+        for (int i = 0; i < _playerGhosts.Count; i++)
+        {
+            if (_playerGhosts[i] != null)
+                _playerGhosts[i].PlayAt(_elapsedTime);
         }
     }
 
@@ -445,13 +449,14 @@ public class Ghost : MonoBehaviour
         SetVisible(false);
     }
 
-    private void UpdatePlayer()
+    /// <summary>Ustawia duszka w pozie z podanej chwili przejazdu (czas liczy recorder).</summary>
+    public void PlayAt(float time)
     {
         if (!_isPlaying || _runData == null || _runData.frames.Count == 0)
             return;
 
-        _playbackTime += Time.deltaTime;
-        ApplyPoseAtTime(_playbackTime);
+        _playbackTime = time;
+        ApplyPoseAtTime(time);
     }
 
     private void ApplyPoseAtTime(float t)

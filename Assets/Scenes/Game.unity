@@ -448,8 +448,8 @@ MonoBehaviour:
   gap: 1.2
   bogieSpacing: 11
   railHeight: 0.3
-  maxSpeedKmh: 45
-  acceleration: 0.3
+  maxSpeedKmh: 30
+  acceleration: 1
   startDelay: 5
   startMargin: 8
 --- !u!4 &876288484

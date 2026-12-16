@@ -136,7 +136,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 3fef187c823fa234aaff339f03620e17, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Gangster
-  maxHealth: 100
+  maxHealth: 67
   aimPoint: {fileID: 502891441016730293}
   renderers:
   - {fileID: 1606673131049563563}
@@ -306,7 +306,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 3fef187c823fa234aaff339f03620e17, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Gangster
-  maxHealth: 100
+  maxHealth: 67
   aimPoint: {fileID: 4197385735790785584}
   renderers:
   - {fileID: 8905821120499194308}
@@ -538,7 +538,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 3fef187c823fa234aaff339f03620e17, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Gangster
-  maxHealth: 100
+  maxHealth: 67
   aimPoint: {fileID: 834966753764903275}
   renderers:
   - {fileID: 3692424573908636810}
@@ -618,7 +618,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 3fef187c823fa234aaff339f03620e17, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Gangster
-  maxHealth: 100
+  maxHealth: 67
   aimPoint: {fileID: 3576943061845846744}
   renderers:
   - {fileID: 5024636364868591938}

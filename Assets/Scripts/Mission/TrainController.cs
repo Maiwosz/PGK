@@ -28,8 +28,8 @@ public class TrainController : MonoBehaviour
 
     [Header("Ruch")]
     [Tooltip("Prędkość maksymalna pociągu (km/h) – do strojenia trudności.")]
-    [SerializeField, Min(0f)] float maxSpeedKmh = 45f;
-    [SerializeField] float acceleration = 0.3f;
+    [SerializeField, Min(0f)] float maxSpeedKmh = 30f;
+    [SerializeField] float acceleration = 1f;
     [Tooltip("Po ilu sekundach od startu pociąg rusza.")]
     [SerializeField] float startDelay = 5f;
     [Tooltip("Zapas (m) między końcem składu a początkiem trasy przy starcie.")]
