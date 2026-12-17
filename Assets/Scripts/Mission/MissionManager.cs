@@ -209,6 +209,7 @@ public class MissionManager : MonoBehaviour
         }
 
         MissionTime += dt;
+        train.Chaser = bike.transform.position;
         TrainDistance = train.DistanceTo(bike.transform.position);
         ClosestApproach = Mathf.Min(ClosestApproach, TrainDistance);
         MaxSpeedKmh = Mathf.Max(MaxSpeedKmh, bike.SpeedKmh);

@@ -27,13 +27,27 @@ public class TrainController : MonoBehaviour
     [SerializeField] float railHeight = 0.3f;
 
     [Header("Ruch")]
-    [Tooltip("Prędkość maksymalna pociągu (km/h) – do strojenia trudności.")]
+    [Tooltip("Prędkość pociągu (km/h), gdy gracz jest blisko wagonu z gangsterami.")]
     [SerializeField, Min(0f)] float maxSpeedKmh = 30f;
     [SerializeField] float acceleration = 1f;
     [Tooltip("Po ilu sekundach od startu pociąg rusza.")]
     [SerializeField] float startDelay = 5f;
     [Tooltip("Zapas (m) między końcem składu a początkiem trasy przy starcie.")]
     [SerializeField] float startMargin = 8f;
+
+    [Header("Prędkość zależna od odległości gracza od wagonu z gangsterami")]
+    [Tooltip("Najniższa prędkość (km/h), gdy gracz został daleko z tyłu.")]
+    [SerializeField, Min(0f)] float minSpeedKmh = 15f;
+    [Tooltip("Najwyższa prędkość (km/h), gdy gracz wyprzedził daleko wagon.")]
+    [SerializeField, Min(0f)] float aheadSpeedKmh = 45f;
+    [Tooltip("Z tyłu: od tej odległości (m) pociąg zaczyna zwalniać...")]
+    [SerializeField] float behindSlowStart = 15f;
+    [Tooltip("...a od tej jedzie z prędkością minimalną.")]
+    [SerializeField] float behindSlowFull = 80f;
+    [Tooltip("Z przodu: od tej odległości (m) pociąg zaczyna przyspieszać...")]
+    [SerializeField] float aheadFastStart = 10f;
+    [Tooltip("...a od tej jedzie z prędkością najwyższą.")]
+    [SerializeField] float aheadFastFull = 50f;
 
     [Header("Strefa dachu (wykrywanie, że gracz jest z gangsterami na górze)")]
     [Tooltip("Połowa szerokości strefy (m) od osi wagonu – tyle co dach, żeby jazda obok i po bocznej ścianie się nie liczyła.")]
@@ -62,7 +76,9 @@ public class TrainController : MonoBehaviour
     public float TimeToStart => Mathf.Max(0f, startDelay - elapsed);
     public float Speed => speed;
     public float SpeedKmh => speed * 3.6f;
-    public float TargetSpeed => maxSpeedKmh / 3.6f;
+    /// <summary>Pozycja ścigającego gracza (ustawia misja); null = pociąg jedzie ze stałą prędkością.</summary>
+    public Vector3? Chaser { get; set; }
+    public float TargetSpeed => TargetSpeedKmh() / 3.6f;
     public float TrainLength => (wagonCount + 1) * carLength + wagonCount * gap;
     /// <summary>Dystans czoła pociągu od początku ścieżki (m).</summary>
     public float FrontDistance => frontDistance;
@@ -98,6 +114,21 @@ public class TrainController : MonoBehaviour
             }
         }
         Place(false);
+    }
+
+    /// <summary>
+    /// Zadana prędkość: gracz z tyłu – pociąg zwalnia (łatwiej nadgonić), a w miarę zbliżania się przyspiesza;
+    /// gracz z przodu – pociąg przyspiesza. Odległość liczona od wagonu z gangsterami, ze znakiem wzdłuż toru.
+    /// </summary>
+    float TargetSpeedKmh()
+    {
+        if (!Chaser.HasValue || CargoCar == null) return maxSpeedKmh;
+        Vector3 to = Chaser.Value - CargoCar.position;
+        to.y = 0f;
+        float distance = to.magnitude;
+        if (Vector3.Dot(to, CargoCar.forward) < 0f)
+            return Mathf.Lerp(maxSpeedKmh, minSpeedKmh, Mathf.InverseLerp(behindSlowStart, behindSlowFull, distance));
+        return Mathf.Lerp(maxSpeedKmh, aheadSpeedKmh, Mathf.InverseLerp(aheadFastStart, aheadFastFull, distance));
     }
 
     void FixedUpdate()
@@ -140,6 +171,7 @@ public class TrainController : MonoBehaviour
         speed = 0f;
         elapsed = 0f;
         Halted = false;
+        Chaser = null;
         if (cars.Count > 0) Place(false);
     }
 

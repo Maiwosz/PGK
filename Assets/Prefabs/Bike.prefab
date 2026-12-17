@@ -4477,7 +4477,7 @@ MonoBehaviour:
   airDrag: 0.0035
   maxSpeed: 25
   brakeDeceleration: 8
-  jumpSpeed: 4.5
+  jumpSpeed: 5.2
   jumpCooldown: 0.2
   coyoteTime: 0.14
   maxAirJumps: 1

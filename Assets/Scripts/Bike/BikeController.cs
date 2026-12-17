@@ -34,7 +34,7 @@ public class BikeController : MonoBehaviour
 
     [Header("Skok (Spacja)")]
     [Tooltip("Prędkość pionowa przy skoku (m/s).")]
-    [SerializeField] float jumpSpeed = 4.5f;
+    [SerializeField] float jumpSpeed = 5.2f;
     [Tooltip("Minimalny odstęp (s) między kolejnymi skokami.")]
     [SerializeField] float jumpCooldown = 0.2f;
     [Tooltip("Czas (s) po zjechaniu z krawędzi, w którym nadal można się wybić (coyote time).")]
@@ -102,6 +102,12 @@ public class BikeController : MonoBehaviour
     [SerializeField] float wallAttachDistance = 0.7f;
     [Tooltip("Skręt kierownicą od ściany mocniejszy niż ten (stopnie) wyłącza asystę – zawsze da się ścianę ominąć.")]
     [SerializeField] float wallAssistSteerRelease = 10f;
+    [Tooltip("Przyciąganie działa tylko, gdy przód roweru jest skierowany w stronę ściany co najmniej o ten kąt (stopnie).")]
+    [SerializeField] float wallAssistAimAngle = 5f;
+    [Tooltip("Ile ściany (m) musi być przed rowerem, żeby się do niej przykleić. Odrzuca drzewka, słupy i końcówki ścian.")]
+    [SerializeField] float wallMinLength = 1.8f;
+    [Tooltip("Wypukłości i wnęki do tej głębokości (m) są wygładzane – rower jedzie po ogólnym kształcie ściany.")]
+    [SerializeField] float wallBumpTolerance = 0.25f;
     [Tooltip("Boost prędkości (m/s) za czyste lądowanie na zjeździe.")]
     [SerializeField] float downhillLandBoost = 2.5f;
 
@@ -175,16 +181,18 @@ public class BikeController : MonoBehaviour
     [SerializeField] float fallSlideOffSpeed = 4f;
 
     [Header("Wytracanie nadmiaru prędkości")]
-    [Tooltip("Do tej prędkości (m/s; 8,06 = 29 km/h) rower toczy się z normalnymi, słabymi oporami.")]
-    [SerializeField] float coastLimit = 8.06f;
+    [Tooltip("Do tej prędkości (m/s; 8,33 = 30 km/h) rower toczy się z normalnymi, słabymi oporami.")]
+    [SerializeField] float coastLimit = 8.33f;
     [Tooltip("Jak mocno zbijana jest nadwyżka ponad próg: spadek (m/s²) = nadwyżka (m/s) × ta wartość.")]
     [SerializeField] float overspeedDamping = 1.6f;
 
     [Header("Prędkość z pedałów")]
-    [Tooltip("Od tej prędkości (m/s; 6,94 = 25 km/h) siła pedałów zaczyna wygasać...")]
-    [SerializeField] float pedalFadeStart = 6.94f;
-    [Tooltip("...a od tej (m/s; 8,06 = 29 km/h) pedały już nie pchają. Szybciej da się tylko dashem, hakiem albo z górki.")]
-    [SerializeField] float pedalTopSpeed = 8.06f;
+    [Tooltip("Mnożnik siły pedałów na ziemi. Przy 1 rower dochodził tylko do ok. 27 km/h.")]
+    [SerializeField] float pedalPower = 1.4f;
+    [Tooltip("Od tej prędkości (m/s; 8,33 = 30 km/h) siła pedałów zaczyna wygasać...")]
+    [SerializeField] float pedalFadeStart = 8.33f;
+    [Tooltip("...a od tej (m/s; 9,17 = 33 km/h) pedały już nie pchają. Szybciej da się tylko dashem, hakiem albo z górki.")]
+    [SerializeField] float pedalTopSpeed = 9.17f;
 
     [Header("Upadki – skutki i wstawanie")]
     [Tooltip("Hamowanie o podłoże (m/s^2), gdy rower leży.")]
@@ -257,6 +265,18 @@ public class BikeController : MonoBehaviour
     bool climbing;
     bool wasClimbing;
     float climbPitchSin;
+
+    [Header("Wybicie z ziemi (żeby nierówności nie wyrzucały w górę)")]
+    [Tooltip("Z jakiego odcinka (m) liczone jest nachylenie, od którego zależy prędkość w górę po oderwaniu od ziemi.")]
+    [SerializeField] float liftSlopeDistance = 2f;
+    [Tooltip("Tyle (m/s) w górę zostaje zawsze, nawet z płaskiego terenu (lekki podskok na wyboju).")]
+    [SerializeField] float minLiftSpeed = 0.8f;
+    [Tooltip("Do tej prędkości pionowej (m/s) wjazd na próg jest pełny; szybciej jadąc wjeżdża się łagodniejszym torem.")]
+    [SerializeField] float climbMaxUpSpeed = 3.5f;
+
+    readonly System.Collections.Generic.Queue<Vector2> groundTrack = new System.Collections.Generic.Queue<Vector2>();  // (droga, wysokość podłoża)
+    Vector3 trackLastPos;
+    float trackDistance, groundRise, liftWindow, groundRefY;
 
     [Header("Opadanie po podskoku")]
     [Tooltip("Wysokość środka roweru nad podłożem (m) w spoczynku – punkt odniesienia dla wykrywania „zawisu”.")]
@@ -526,6 +546,7 @@ public class BikeController : MonoBehaviour
             if (GroundRay(rb.position - flat * wheelAxleRear + Vector3.up * 0.5f, 1.2f, out RaycastHit rw)) refY = Mathf.Max(refY, rw.point.y);
             groundGap = rb.position.y - refY - groundClearance - tireRadius * (1f / Mathf.Max(0.5f, hit.normal.y) - 1f);
             climbCeilingY = Mathf.Max(refY, frontGroundY) + groundClearance + climbCeilingMargin;
+            groundRefY = refY;
             groundNormal = hit.normal;
             groundBody = hit.collider.attachedRigidbody;
             grounded = true;
@@ -552,11 +573,11 @@ public class BikeController : MonoBehaviour
 
     /// <summary>
     /// Na ziemi nadwyżka ponad próg szybko się przepala (bez względu na to, skąd się wzięła: dash, hak, pociąg, zjazd).
-    /// Pedały same do progu nie sięgają (patrz pedalFadeStart / pedalTopSpeed). Na dachu i w locie nic się nie dzieje.
+    /// Pedały spokojnie dowożą do progu i wygasają tuż nad nim (patrz pedalFadeStart / pedalTopSpeed). Na dachu i w locie nic się nie dzieje.
     /// </summary>
     void LimitCoasting(float dt)
     {
-        if (speed <= coastLimit || !grounded || carrierCar != null || fallen || dashTimer > 0f) return;
+        if (speed <= coastLimit || !grounded || airborne || carrierCar != null || fallen || dashTimer > 0f) return;
         speed = coastLimit + (speed - coastLimit) * Mathf.Exp(-overspeedDamping * dt);   // im bliżej progu, tym łagodniej
     }
 
@@ -631,6 +652,8 @@ public class BikeController : MonoBehaviour
                     if (approachDeg > wallBounceMaxAngle) continue;
 
                     if (onWall) return;      // już przyklejony – kierunek i odstęp prowadzi WallRide
+                    if (!WallLargeEnough(n, 1f, out Vector3 fitted, out _)) continue;
+                    n = fitted;
                     wallNormal = n;
                     wallApproachAngle = approachDeg;
                     wallContactTimer = wallCoyoteTime;
@@ -666,6 +689,84 @@ public class BikeController : MonoBehaviour
         return found;
     }
 
+    const int WallSamples = 6;
+    readonly float[] probeAt = new float[WallSamples], probeDist = new float[WallSamples], probeWork = new float[WallSamples * WallSamples];
+    readonly RaycastHit[] probeHit = new RaycastHit[WallSamples];
+    float nextWallRejectLog;
+
+    /// <summary>
+    /// Bada ścianę kilkoma promieniami wzdłuż niej (od from do to metrów względem roweru) i dopasowuje do trafień prostą
+    /// odporną na pojedyncze ozdoby i szpary. Zwraca ogólny kierunek ściany, odstęp od najbardziej wystającego miejsca,
+    /// liczbę pasujących punktów oraz trafienie najbliższe roweru.
+    /// </summary>
+    int ProbeWall(Vector3 origin, Vector3 n, float from, float to, float reach,
+                  out Vector3 normal, out float gap, out RaycastHit near, out float first, out float last)
+    {
+        const float Back = 0.3f;   // promienie startują trochę dalej od ściany, żeby wypukłość ich nie "połknęła"
+        normal = n;
+        gap = 0f;
+        near = default;
+        first = last = 0f;
+        Vector3 tangent = Vector3.Cross(Vector3.up, n).normalized;
+        if (Vector3.Dot(tangent, Quaternion.Euler(0f, yaw, 0f) * Vector3.forward) < 0f) tangent = -tangent;
+
+        int count = 0;
+        for (int i = 0; i < WallSamples; i++)
+        {
+            float at = Mathf.Lerp(from, to, i / (WallSamples - 1f));
+            if (!CastToWall(origin + tangent * at + n * Back, -n, reach + Back, out var h) || Mathf.Abs(h.normal.y) > 0.35f) continue;
+            probeAt[count] = at;
+            probeDist[count] = h.distance - Back;
+            probeHit[count] = h;
+            count++;
+        }
+        if (count == 0) return 0;
+
+        // Theil–Sen: mediana nachyleń par i mediana przesunięć.
+        int pairs = 0;
+        for (int i = 0; i < count; i++)
+            for (int j = i + 1; j < count; j++)
+                probeWork[pairs++] = (probeDist[j] - probeDist[i]) / (probeAt[j] - probeAt[i]);
+        float slope = pairs > 0 ? Mathf.Clamp(Median(probeWork, pairs), -0.6f, 0.6f) : 0f;
+        for (int i = 0; i < count; i++) probeWork[i] = probeDist[i] - slope * probeAt[i];
+        float offset = Median(probeWork, count);
+
+        int fitting = 0;
+        float envelope = 0f, nearest = float.MaxValue;
+        for (int i = 0; i < count; i++)
+        {
+            float residual = probeDist[i] - (offset + slope * probeAt[i]);
+            if (Mathf.Abs(residual) > wallBumpTolerance) continue;
+            if (fitting == 0) first = probeAt[i];
+            last = probeAt[i];
+            fitting++;
+            envelope = Mathf.Min(envelope, residual);
+            if (Mathf.Abs(probeAt[i]) < nearest) { nearest = Mathf.Abs(probeAt[i]); near = probeHit[i]; }
+        }
+        normal = (n + tangent * slope).normalized;
+        gap = (offset + envelope) / Mathf.Sqrt(1f + slope * slope);
+        return fitting;
+    }
+
+    static float Median(float[] values, int count)
+    {
+        System.Array.Sort(values, 0, count);
+        return (values[(count - 1) / 2] + values[count / 2]) * 0.5f;
+    }
+
+    /// <summary>Czy od roweru do przodu jest dość ściany, żeby na niej wylądować (jedna szpara dozwolona).</summary>
+    bool WallLargeEnough(Vector3 n, float distance, out Vector3 normal, out float gap)
+    {
+        int fitting = ProbeWall(WallRayOrigin, n, 0f, wallMinLength, distance + 0.8f, out normal, out gap, out _, out _, out float last);
+        if (fitting >= WallSamples - 1 && last >= wallMinLength - 0.01f) return true;
+        if (Time.time >= nextWallRejectLog)
+        {
+            nextWallRejectLog = Time.time + 0.5f;
+            Logged?.Invoke($"wall_reject za mała ściana: punkty {fitting}/{WallSamples}, sięga {last:0.0} m");
+        }
+        return false;
+    }
+
     /// <summary>
     /// Przyklejenie do ściany: od teraz rower prowadzimy sami po płaszczyźnie ściany (bez docisku siłami fizyki, więc bez drżenia).
     /// Pęd z lotu zostaje: kierunek wzdłuż ściany i nachylenie toru biorą się z prędkości w chwili wjazdu.
@@ -687,7 +788,8 @@ public class BikeController : MonoBehaviour
         wallSpeed = Mathf.Min(maxSpeed, Mathf.Sqrt(horiz * horiz + vert * vert));
         wallPitch = Mathf.Clamp(Mathf.Atan2(vert, Mathf.Max(0.01f, horiz)) * Mathf.Rad2Deg, -wallMaxPitch, wallMaxPitch);
         wallSlideFall = 0f;
-        wallDistance = CastToWall(WallRayOrigin, -n, 2f, out var hit) ? Mathf.Clamp(hit.distance, 0.15f, 1f) : 0.4f;
+        wallDistance = ProbeWall(WallRayOrigin, n, -0.4f, 1.6f, 2f, out _, out float wallGap, out _, out _, out _) > 0
+            ? Mathf.Clamp(wallGap, 0.15f, 1f) : 0.4f;
         yaw = Mathf.Atan2(tangent.x, tangent.z) * Mathf.Rad2Deg;
         yawRate = 0f;
         onWall = true;
@@ -711,14 +813,16 @@ public class BikeController : MonoBehaviour
         if (grounded && groundGap < hoverEnterHeight && rb.linearVelocity.y <= 0.1f) { DetachFromWall(false); return; }
 
         // Ściana obok? Jej brak (koniec ściany) zrzuca ze ściany z chwilą coyote na skok.
-        if (!CastToWall(WallRayOrigin, -wallNormal, wallDistance + 0.6f, out var hit) || Mathf.Abs(hit.normal.y) > 0.35f)
+        int fitting = ProbeWall(WallRayOrigin, wallNormal, -0.4f, 1.6f, wallDistance + 0.6f,
+                                out Vector3 fitted, out float wallGap, out var hit, out float firstAt, out float lastAt);
+        if (fitting == 0 || firstAt > 0.5f || lastAt < 0f)   // ściana została cała z tyłu albo jej tu nie ma
         {
             DetachFromWall(true);
             Move(dt);
             return;
         }
         carry = WallMotion(hit, out float wallYawRate);
-        Vector3 n = Quaternion.Euler(0f, wallYawRate * dt, 0f) * hit.normal;
+        Vector3 n = Quaternion.Euler(0f, wallYawRate * dt, 0f) * Vector3.RotateTowards(wallNormal, fitted, 4f * dt, 0f);
         n.y = 0f;
         n.Normalize();
         Vector3 tangent = Vector3.Cross(Vector3.up, n).normalized;
@@ -754,7 +858,7 @@ public class BikeController : MonoBehaviour
 
         Vector3 dir = tangent * cosP + Vector3.up * sinP;
         Vector3 v = dir * wallSpeed + Vector3.down * wallSlideFall;
-        float gap = hit.distance - wallDistance;                      // > 0 = za daleko od ściany
+        float gap = wallGap - wallDistance;                           // > 0 = za daleko od ściany
         v -= n * Mathf.Clamp(gap / dt * 0.5f, -3f, 3f);              // łagodne trzymanie stałego odstępu
 
         speed = wallSpeed;
@@ -854,7 +958,7 @@ public class BikeController : MonoBehaviour
             Vector3 next = p + pv * step + 0.5f * Physics.gravity * step * step;
             Vector3 seg = next - p;
             float len = seg.magnitude;
-            if (len > 0.001f && CastToWall(p, seg / len, len, out var h, wallAssistRadius) && Mathf.Abs(h.normal.y) < 0.35f)
+            if (len > 0.001f && CastToWall(p, seg / len, len, out var h, wallAssistRadius) && Mathf.Abs(h.normal.y) < 0.35f && AimedAt(h.normal, fwd))
             {
                 hit = h;
                 hitTime = i * step + step * (h.distance / len);
@@ -871,7 +975,8 @@ public class BikeController : MonoBehaviour
             for (int k = 0; k < 2; k++)
             {
                 float s = k == 0 ? 1f : -1f;
-                if (CastToWall(origin, right * s, wallSenseRange, out var h) && Mathf.Abs(h.normal.y) < 0.35f && h.distance < best)
+                if (CastToWall(origin, right * s, wallSenseRange, out var h) && Mathf.Abs(h.normal.y) < 0.35f && h.distance < best
+                    && AimedAt(h.normal, fwd))
                 {
                     best = h.distance;
                     hit = h;
@@ -895,6 +1000,8 @@ public class BikeController : MonoBehaviour
         if (handlebar * side > wallAssistSteerRelease) return;
 
         float dist = Mathf.Max(0f, Vector3.Dot(origin - hit.point, n));
+        if (!WallLargeEnough(n, dist, out Vector3 fittedNormal, out _)) return;
+        n = fittedNormal;
         wallAhead = true;
         aheadNormal = n;
         aheadSide = side;
@@ -917,6 +1024,13 @@ public class BikeController : MonoBehaviour
             magnetVel = -n * wallMagnetSpeed * Mathf.Sqrt(Mathf.Clamp01(1f - dist / wallMagnetRange));
     }
 
+    /// <summary>Czy przód roweru jest choć trochę skierowany w ścianę o tej normalnej (jazda równoległa nie wystarcza).</summary>
+    bool AimedAt(Vector3 normal, Vector3 forward)
+    {
+        normal.y = 0f;
+        return Vector3.Dot(forward, -normal.normalized) >= Mathf.Sin(wallAssistAimAngle * Mathf.Deg2Rad);
+    }
+
     void FixedUpdate()
     {
         float dt = Time.fixedDeltaTime;
@@ -937,6 +1051,8 @@ public class BikeController : MonoBehaviour
             if (onWall) { onWall = false; wallContactTimer = 0f; }
             wallAhead = false;
             magnetVel = Vector3.zero;
+            liftWindow = 0f;
+            groundTrack.Clear();
             if (dashTimer > 0f) EndDash();
             dashBufferTimer = 0f;
             MoveExternal(externalVelocity.Value);
@@ -952,6 +1068,8 @@ public class BikeController : MonoBehaviour
         WallAssist(dt);
         if (onWall)
         {
+            liftWindow = 0f;
+            groundTrack.Clear();
             WallRide(dt);
             return;
         }
@@ -974,7 +1092,9 @@ public class BikeController : MonoBehaviour
                 if (geometric) sinPitch = Mathf.Max(sinPitch, -groundGap * stepClimbGain);
                 float room = Mathf.Max(0.01f, climbCeilingY - rb.position.y);
                 sinPitch = Mathf.Min(sinPitch, room * stepClimbGain);
-                climbPitchSin = Mathf.Clamp(sinPitch, 0.05f, 0.8f);
+                // Szybko jadąc nie zadzieramy toru tak stromo (ale co najmniej 0,25, żeby nie wbić się w próg).
+                float maxSin = Mathf.Max(0.25f, climbMaxUpSpeed / Mathf.Max(0.1f, Mathf.Abs(speed)));
+                climbPitchSin = Mathf.Clamp(Mathf.Min(sinPitch, maxSin), 0.05f, 0.8f);
                 climbing = true;
             }
         }
@@ -1009,7 +1129,7 @@ public class BikeController : MonoBehaviour
         }
 
         float drive = pedals != null ? pedals.GetDriveAcceleration(Mathf.Max(0f, speed)) : 0f;
-        drive *= Mathf.InverseLerp(pedalTopSpeed, pedalFadeStart, speed);   // pedały nie rozpędzają powyżej pedalTopSpeed
+        drive *= pedalPower * Mathf.InverseLerp(pedalTopSpeed, pedalFadeStart, speed);   // pedały nie rozpędzają powyżej pedalTopSpeed
         float brake = Braking ? brakeDeceleration : 0f;
 
         if (dashTimer > 0f)
@@ -1207,9 +1327,45 @@ public class BikeController : MonoBehaviour
             v.y = rb.linearVelocity.y;
             if (wasClimbing && speed < rampLaunchSpeed) v.y = Mathf.Min(v.y, 0.3f);
         }
+        v.y = LimitLift(v, onGround, dt);
         wasClimbing = climbing;
         rb.linearVelocity = ApplyTether(v + carry + slideOff, dt);
         lastForward = dir;
+    }
+
+    /// <summary>
+    /// Po oderwaniu od ziemi (bez skoku) rower dostaje tylko tyle prędkości w górę, ile wynika z nachylenia terenu na
+    /// ostatnich metrach: długa rampa wybija jak dotąd, a krawężnik czy wybój prawie wcale.
+    /// </summary>
+    float LimitLift(Vector3 v, bool onGround, float dt)
+    {
+        Vector3 moved = rb.position - trackLastPos - carry * dt;
+        trackLastPos = rb.position;
+        moved.y = 0f;
+        float step = moved.magnitude;
+        if (step > 3f) { groundTrack.Clear(); liftWindow = 0f; step = 0f; }   // restart, teleport, hak
+        trackDistance += step;
+
+        bool jumping = jumpAirTimer > 0f;
+        if (jumping) { liftWindow = 0f; return v.y; }
+
+        if (onGround || climbing)
+        {
+            groundTrack.Enqueue(new Vector2(trackDistance, groundRefY));
+            while (groundTrack.Count > 1 && trackDistance - groundTrack.Peek().x > liftSlopeDistance) groundTrack.Dequeue();
+            groundRise = groundRefY - groundTrack.Peek().y;
+            liftWindow = 0.2f;
+            return v.y;
+        }
+
+        if (liftWindow <= 0f) return v.y;
+        liftWindow -= dt;
+        float horizontal = new Vector2(v.x, v.z).magnitude;
+        float allowed = Mathf.Max(minLiftSpeed, horizontal * Mathf.Max(0f, groundRise) / Mathf.Max(0.1f, liftSlopeDistance));
+        if (v.y <= allowed) return v.y;
+        if (v.y - allowed > 0.5f)
+            Logged?.Invoke($"lift_cap up={v.y:0.0}->{allowed:0.0} wzniesienie={groundRise:0.00} v={speed * 3.6f:0.0}km/h");
+        return allowed;
     }
 
     /// <summary>
