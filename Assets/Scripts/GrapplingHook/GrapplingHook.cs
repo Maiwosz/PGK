@@ -127,13 +127,25 @@ public class GrapplingHook : MonoBehaviour
     [SerializeField, Min(0f)] float pullBonus = 5f;
     [Tooltip("Od tej prędkości (m/s) hak nic nie dodaje, tylko utrzymuje pęd – samym hakiem nie da się jechać szybciej.")]
     [SerializeField, Min(0.1f)] float bonusFadeSpeed = 10f;
+    [Tooltip("Największa prędkość (m/s, na pociągu względem wagonu), do jakiej hak może rozpędzić rower. Kto wjedzie szybciej, zachowuje swoją prędkość.")]
+    [SerializeField, Min(0.1f)] float maxPullSpeed = 20f;
     [Tooltip("Najmniejsza prędkość przyciągania (m/s, względem wagonu) przy zaczepie o pociąg – żeby dało się wejść na dach.")]
     [SerializeField, Min(0f)] float trainMinPullSpeed = 8f;
     [Tooltip("Prędkość (m/s) powrotu kotwiczki: czas powrotu zależy od odległości; dopóki nie wróci, nie da się strzelić.")]
     [SerializeField, Min(1f)] float ropeReturnSpeed = 40f;
     [Tooltip("Najkrótszy czas powrotu (s), także z bliska.")]
     [SerializeField, Min(0f)] float minRetractTime = 0.25f;
-    [Tooltip("Jak szybko rower rozpędza się do prędkości przyciągania i zmienia kierunek ruchu (m/s^2).")]
+    [Tooltip("Jak szybko hak rozpędza rower ponad prędkość, z jaką się wjechało (m/s^2), gdy lina jest pozioma - mniej = łagodniejsze rozpędzanie.")]
+    [SerializeField, Min(3f)] float pullSpeedGain = 6f;
+    [Tooltip("Prędkość (m/s) wciągania na pionowej linie - im bardziej lina jest pochylona, tym mniejszy ma wpływ.")]
+    [SerializeField, Min(0f)] float liftPullSpeed = 10f;
+    [Tooltip("Jak szybko hak rozpędza rower na pionowej linie (m/s^2); przy pochylonej - pomiędzy tą wartością a pullSpeedGain.")]
+    [SerializeField, Min(3f)] float liftSpeedGain = 40f;
+    [Tooltip("Jaka część grawitacji działa w powietrzu w poprzek liny podczas przyciągania: więcej = rower mocniej zwisa, 0 = leci prosto do zaczepu.")]
+    [SerializeField, Range(0f, 1f)] float pullGravity = 0.5f;
+    [Tooltip("Jak szybko wygasa ruch w poprzek liny (1/s): mniej = dłuższe bujanie, więcej = prostszy tor do zaczepu.")]
+    [SerializeField, Min(0.1f)] float swingDamping = 3f;
+    [Tooltip("Największe przyspieszenie (m/s^2), z jakim lina zmienia prędkość roweru wzdłuż siebie.")]
     [SerializeField, Min(0.1f)] float pullAcceleration = 150f;
     [Tooltip("Hamowanie przy celu: prędkość przyciągania nie przekracza odległości od celu razy ta wartość (1/s).")]
     [SerializeField, Min(0.1f)] float arrivalSlowdown = 4f;
@@ -223,6 +235,7 @@ public class GrapplingHook : MonoBehaviour
     float pullPressTime = float.NegativeInfinity;
     bool pulling;
     float pullTargetSpeed;        // ustalana przy starcie przyciągania z prędkości, z jaką się jechało
+    float pullSpeed;              // bieżąca: od prędkości wjazdu rośnie do pullTargetSpeed (patrz PullVelocity)
     // Powrót kotwiczki (cooldown): dopóki nie wróci, nie można strzelić.
     bool retracting;
     float retractProgress, retractDuration;
@@ -474,11 +487,12 @@ public class GrapplingHook : MonoBehaviour
             float entry = (bikeBody.linearVelocity - anchorVelocity).magnitude;
             pullTargetSpeed = entry + pullBonus * Mathf.Clamp01(1f - entry / bonusFadeSpeed);
             if (moving) pullTargetSpeed = Mathf.Max(pullTargetSpeed, trainMinPullSpeed);
+            // Kto jedzie szybciej, niż hak potrafi rozpędzić, zachowuje swoją prędkość - bez hamowania i przyspieszania.
+            pullTargetSpeed = Mathf.Max(entry, Mathf.Min(pullTargetSpeed, maxPullSpeed));
+            pullSpeed = entry;
         }
 
-        float speed = Mathf.Min(pullTargetSpeed, dist * arrivalSlowdown);
-        Vector3 desired = anchorVelocity + toAnchor / dist * speed;   // prędkość przyciągania liczona względem zaczepu
-        Vector3 velocity = Vector3.MoveTowards(bikeBody.linearVelocity, desired, pullAcceleration * dt);
+        Vector3 velocity = anchorVelocity + PullVelocity(bikeBody.linearVelocity - anchorVelocity, toAnchor / dist, dist, dt);
 
         // Obrót roweru w stronę zaczepu: dopiero od turnMinSpeed (poziomej), płynnie narastający do pełnego
         // turnRate przy turnFullSpeed - przy powolnym przyciąganiu rower się nie kręci w miejscu.
@@ -500,6 +514,30 @@ public class GrapplingHook : MonoBehaviour
         {
             BreakRope();
         }
+    }
+
+    /// <summary>
+    /// Prędkość przyciągania (względem zaczepu) po jednym kroku. Lina ciągnie tylko wzdłuż siebie; w poprzek niej rower
+    /// zachowuje pęd i zwisa pod własnym ciężarem, a ten ruch stopniowo wygasa i przechodzi w prędkość wzdłuż liny.
+    /// Im bardziej stroma lina, tym szybciej wciąga.
+    /// </summary>
+    Vector3 PullVelocity(Vector3 v, Vector3 dir, float dist, float dt)
+    {
+        float steep = Mathf.Clamp01(dir.y);
+        float target = Mathf.Max(pullTargetSpeed, Mathf.Min(liftPullSpeed * steep, maxPullSpeed));
+        pullSpeed = Mathf.MoveTowards(pullSpeed, target, Mathf.Lerp(pullSpeedGain, liftSpeedGain, steep * steep) * dt);
+
+        float along = Vector3.Dot(v, dir);
+        Vector3 side = v - dir * along;
+        // Na ziemi ciężar trzyma podłoże - zwis tylko w powietrzu.
+        if (bike.Airborne) side += Vector3.ProjectOnPlane(Physics.gravity, dir) * (pullGravity * dt);
+        side = Vector3.ClampMagnitude(side * Mathf.Exp(-swingDamping * dt), pullSpeed);
+
+        // Łączna prędkość = pullSpeed: wzdłuż liny idzie to, czego nie zabiera ruch w poprzek.
+        float alongTarget = Mathf.Sqrt(Mathf.Max(0f, pullSpeed * pullSpeed - side.sqrMagnitude));
+        alongTarget = Mathf.Min(alongTarget, dist * arrivalSlowdown);
+        along = Mathf.MoveTowards(along, alongTarget, pullAcceleration * dt);
+        return dir * along + side;
     }
 
     void OnDisable()

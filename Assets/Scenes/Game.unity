@@ -534,6 +534,7 @@ MonoBehaviour:
   path: {fileID: 0}
   startDistance: 1
   loseOnTooFar: 0
+  loseOnTooFar: 0
   warnDistance: 55
   loseDistance: 90
   loseGrace: 3
@@ -2522,8 +2523,16 @@ PrefabInstance:
       value: GrapplingHookV2
       objectReference: {fileID: 0}
     - target: {fileID: 2953054206466742162, guid: 2fc4c35d6e2544b1ab13bc5cd45c38da, type: 3}
+      propertyPath: liftSpeed
+      value: 3
+      objectReference: {fileID: 0}
+    - target: {fileID: 2953054206466742162, guid: 2fc4c35d6e2544b1ab13bc5cd45c38da, type: 3}
       propertyPath: ropeSpeed
       value: 600
+      objectReference: {fileID: 0}
+    - target: {fileID: 2953054206466742162, guid: 2fc4c35d6e2544b1ab13bc5cd45c38da, type: 3}
+      propertyPath: returnTime
+      value: 0.5
       objectReference: {fileID: 0}
     - target: {fileID: 2953054206466742162, guid: 2fc4c35d6e2544b1ab13bc5cd45c38da, type: 3}
       propertyPath: aimReference
@@ -2534,12 +2543,20 @@ PrefabInstance:
       value: 1
       objectReference: {fileID: 0}
     - target: {fileID: 2953054206466742162, guid: 2fc4c35d6e2544b1ab13bc5cd45c38da, type: 3}
+      propertyPath: maxPullSpeed
+      value: 4
+      objectReference: {fileID: 0}
+    - target: {fileID: 2953054206466742162, guid: 2fc4c35d6e2544b1ab13bc5cd45c38da, type: 3}
       propertyPath: holdToGrapple
       value: 1
       objectReference: {fileID: 0}
     - target: {fileID: 2953054206466742162, guid: 2fc4c35d6e2544b1ab13bc5cd45c38da, type: 3}
+      propertyPath: ropeReturnSpeed
+      value: 20
+      objectReference: {fileID: 0}
+    - target: {fileID: 2953054206466742162, guid: 2fc4c35d6e2544b1ab13bc5cd45c38da, type: 3}
       propertyPath: pullAcceleration
-      value: 150
+      value: 100
       objectReference: {fileID: 0}
     - target: {fileID: 8360431259657983614, guid: 2fc4c35d6e2544b1ab13bc5cd45c38da, type: 3}
       propertyPath: m_LocalPosition.x
