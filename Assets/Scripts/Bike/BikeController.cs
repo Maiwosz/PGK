@@ -19,6 +19,10 @@ public class BikeController : MonoBehaviour
     [SerializeField] Transform leanPivot;
     [SerializeField] Transform[] spinningWheels;
 
+    [Header("Jeździec")]
+    [Tooltip("Kapsułka tułowia i głowy z prefaba roweru; wyłączana na czas leżenia po upadku.")]
+    [SerializeField] CapsuleCollider riderCollider;
+
     [Header("Geometria")]
     [SerializeField] float wheelbase = 1.12f;
     [SerializeField] float wheelRadius = 0.34f;
@@ -1034,6 +1038,7 @@ public class BikeController : MonoBehaviour
     void FixedUpdate()
     {
         float dt = Time.fixedDeltaTime;
+        if (riderCollider != null) riderCollider.enabled = !fallen;   // leżący jeździec nie stoi nad rowerem
         if (jumpBufferTimer > 0f) jumpBufferTimer = Mathf.Max(0f, jumpBufferTimer - dt);
         if (jumpCooldownTimer > 0f) jumpCooldownTimer = Mathf.Max(0f, jumpCooldownTimer - dt);
         if (jumpAirTimer > 0f) jumpAirTimer = Mathf.Max(0f, jumpAirTimer - dt);

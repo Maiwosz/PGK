@@ -519,6 +519,12 @@ public static class MissionMapBuilder
     }
 
     /// <summary>
+    /// Modele, których poziome powierzchnie mają kolizję także od spodu (zadaszenia widoczne z dołu: hak się o nie
+    /// zaczepia i nie da się przez nie przelecieć). Domyślnie płyty GTA blokują tylko od góry.
+    /// </summary>
+    static readonly HashSet<string> TwoSidedRoofs = new HashSet<string> { "imnrmpy2_las2", "traincano_LAS" };
+
+    /// <summary>
     /// Tworzy siatki z meshes.bin (kształty kolizji GTA, cieniowanie płaskie), ustawia je jako instancje w trzech grupach
     /// (obiekty / roślinność / tory) i dodaje przełącznik wariantów. Nasze elementy zostają w scenie.
     /// </summary>
@@ -594,9 +600,10 @@ public static class MissionMapBuilder
                     float len = nrm.magnitude;
                     if (len < 1e-8f) continue;
                     float ny = Mathf.Abs(nrm.y) / len;
-                    if (ny >= 0.7f) continue;
+                    if (ny >= 0.7f && !TwoSidedRoofs.Contains(md.n)) continue;
                     if (colIdx == null) { colIdx = new List<int>(idx.Length + 64); colIdx.AddRange(idx); colVerts = new List<Vector3>(verts); }
                     colIdx.Add(k); colIdx.Add(k + 2); colIdx.Add(k + 1);
+                    if (ny >= 0.7f) continue;   // dach od spodu: tylko druga strona, bez skosów
                     doubledWalls++;
 
                     if (ny >= 0.5f) continue;

@@ -4355,6 +4355,7 @@ GameObject:
   - component: {fileID: 4101809130999615291}
   - component: {fileID: 5993881098786709549}
   - component: {fileID: 7764569210779780763}
+  - component: {fileID: 8417305926641180321}
   - component: {fileID: 3253827181401127509}
   - component: {fileID: 7384588490509539697}
   - component: {fileID: 4614839575383314033}
@@ -4453,6 +4454,29 @@ SphereCollider:
   serializedVersion: 3
   m_Radius: 0.35750002
   m_Center: {x: 0, y: 0.34, z: 0.57}
+--- !u!136 &8417305926641180321
+CapsuleCollider:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4163419856210308073}
+  m_Material: {fileID: 13400000, guid: d4302449ec96d9d4fa4ff9bacb5ff192, type: 2}
+  m_IncludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ExcludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_LayerOverridePriority: 0
+  m_IsTrigger: 0
+  m_ProvidesContacts: 0
+  m_Enabled: 1
+  serializedVersion: 2
+  m_Radius: 0.25
+  m_Height: 1.1
+  m_Direction: 1
+  m_Center: {x: 0, y: 1.25, z: -0.3}
 --- !u!114 &3253827181401127509
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -4467,6 +4491,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::BikeController
   pedals: {fileID: 7384588490509539697}
   steering: {fileID: 6355037342713740603}
+  riderCollider: {fileID: 8417305926641180321}
   leanPivot: {fileID: 3785117507877558918}
   spinningWheels:
   - {fileID: 7661074441952920437}
